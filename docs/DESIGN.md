@@ -1,0 +1,66 @@
+# Design decisions (agreed with Rhys)
+
+## Core
+- Lethal Company structure, underwater. Horror tone like Subnautica: deeper = darker = scarier.
+- **Co-op with proximity chat is the goal**, but the game is built **solo first** with co-op kept in mind (see ARCHITECTURE.md).
+- Engine: Godot 4, 3D, first person, desktop. Low-poly / graybox look for now.
+
+## Boat (home base)
+- Medium boat, diving bell hanging off the stern on an A-frame.
+- Ship computer (terminal) for ordering equipment (Phase 5). Drone landing pad for deliveries (Phase 5).
+- The boat travels between dive sites; travel costs money (Phase 8) so you can't jump to dangerous maps early.
+- You can choose to stay on easier maps; they just pay less. Harder map = more valuable scrap.
+
+## Diving bell
+- The only way down and back. You must be inside when it leaves the bottom or you're left behind (death).
+- **Air reserve per dive** (20 min). Drains while the bell is down. Refilling your tank in the bell spends it
+  (0.5 reserve-second per tank-second). At 0 the bell surfaces automatically.
+- **Volume-based storage** (30 units). Items snap onto racks/floor spots. No physics stacking.
+- Loot is unloaded onto the cargo deck when the bell surfaces.
+
+## Quota
+- **3 dives per quota.** You only sell when the quota is due (at the shore).
+- Money from selling stays with you (spend it in the shop from Phase 5). Overshooting quota is fine.
+- Quota grows each cycle: `next = current × 1.3 + 60` (±random), rounded to $5.
+- Leave the shore without meeting quota → fired (game over).
+
+## Death (solo)
+- Lose everything carried + everything in the bell from that dive. Earlier cargo is safe.
+- The dive is used up. Respawn on the boat.
+
+## Player
+- Starter tank: 8 min. Shop tanks: 12 min, 15 min (Phase 5).
+- Flippers: **+20%** speed (Phase 5).
+- Headlamp / better headlamp (Phase 5) — needed for wreck and depths.
+- Spear gun: shoot items to reel them in; damages monsters (Phase 5).
+- **Buoyancy:** carried weight makes you sink and slows you. Heavy items are two-handed.
+- 4 inventory slots, scan with right click.
+
+## Flares (built now)
+- Red light with a fixed radius, burns forever once lit. Hold it or set it down.
+- For tracing your steps or lighting a room without a flashlight.
+
+## Maps
+- Coral Reef (shallow, low danger) — built in Phase 4. Areas: The Landing, Coral Gardens, The Spine (tunnels),
+  Kelp Forest, The Sunken Sloop, The Drop-off, The Great Arch. Scrap is weighted by area: the sloop and the
+  drop-off ledge use the richer "wreck" pool (risk/reward).
+- Shipwreck (medium) — Phase 6. Depths (very dangerous, dark) — Phase 7.
+
+## Monsters (each has a *different* counter)
+- **Shark (reef) — built:** patrol → circling (tightening) → telegraph (stop, face you, tail thrash, sting) → charge
+  → bite (35) → retreat. Too big for gaps under ~1.7 m: tunnels are 1.4 m wide, shelters have 1.4 m doors, the bell
+  door is 1.1 m. Gives up after ~6 s unable to reach you. Under 70 HP you leave a blood trail and it detects you
+  from 1.7x further away. Heartbeat + drone audio rise with its interest.
+- **Haunted diver (wreck):** hunts you, spear gun with slow reload, can't leave the wreck. You hear his
+  regulator breathing and see his bubbles first. Counter: break line of sight, change rooms, leave his search radius.
+- **Octopus (depths):** camouflaged in rocks, fast ambush, grab that slowly kills. Counter: **light** — a strong
+  headlamp or a flare makes it let go / back off. Solo needs a struggle/escape mechanic.
+
+## Scrap
+Rubber Duck, "World's Best Dad" Mug, A Whole Toilet (2H), Porcelain Doll, Ship's Bell (2H), Message in a Bottle
+($5–200 random), Gold Tooth, Waterlogged Laptop, Mannequin Head, Captain's Hat, Treasure Chest (2H, depths only).
+
+## Later ideas (kept for later phases)
+- Decompression sickness (ascending too fast from the depths hurts).
+- Sonar pinger that shows scrap but attracts monsters.
+- Lift bags for heavy loot.

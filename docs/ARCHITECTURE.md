@@ -1,0 +1,46 @@
+# Architecture notes
+
+Phase 4 added: `MeshKit` (procedural meshes; every model is one draw call with vertex colours),
+`Shaders` (all shader code in one place), `Sfx` (all sounds synthesized at startup; swap any for a real
+recording later), `AudioDirector`, `ReefFlora` (cached prototype meshes instanced through MultiMesh),
+and `creatures/` (Shark, FishSchool, AmbientLife).
+
+The project is built almost entirely in code: `scenes/main.tscn` only attaches `scripts/core/main.gd`.
+Every node (boat, bell, terrain, UI) is constructed by scripts with the `Geo` helpers.
+That keeps everything reviewable as text and lets graybox shapes be swapped for real models later
+without touching gameplay logic.
+
+## Flow
+```
+Main ──> Menus (main / pause / controls / game over)
+     ──> Hud (CanvasLayer)            vitals, hotbar, bell panel, toasts, merchant/terminal/confirm panels
+     ──> DevPanel (CanvasLayer)       cheats, teleports, spawns, run controls
+     ──> World (Node3D, pausable)
+           ├─ WorldEnvironment + Sun + WaterSurface
+           ├─ Boat ── DivingBell (AnimatableBody3D) + Cargo + LooseItems + interactables
+           ├─ Location (ReefSite | ShoreSite)   rebuilt on travel; holds its Items
+           ├─ Player (CharacterBody3D)
+           └─ UnderwaterFX
+```
+
+## Rules of thumb
+- **All tuning numbers** live in `scripts/core/balance.gd`.
+- **Run progress** (money, quota, dives, location) lives only in the `GameState` autoload.
+- **Cheat flags** live only in the `Dev` autoload.
+- Items are data-driven: `scripts/data/item_db.gd`. Visuals per `shape` in `scripts/items/item.gd`.
+- Anything pressable with E is an `Interactable` (Area3D on physics layer 4) with an action callable and a
+  (possibly dynamic) prompt callable.
+- Physics layers: 1 world, 2 player, 3 items, 4 interact (`scripts/core/layers.gd`).
+- The boat always sits at the origin; locations are built around it.
+
+## Co-op readiness (solo now, multiplayer later)
+- `GameState` is the single source of truth → becomes host-authoritative, synced to clients.
+- `Player` has `peer_id` / `is_local`; only the local player reads input. Vitals and inventory live on the
+  player node, so remote players can be driven by synced state.
+- Every item has a stable `uid` for network identity; state changes go through `Item` methods
+  (`on_picked_up`, `on_dropped`, `stow_into`, `detach`) — these become host RPCs.
+- Interactions call `Interactable.interact(player)` — becomes "client asks host to interact".
+- World code finds players through the `players` group rather than assuming one player
+  (the bell's "who's aboard" check and death rules are the places to extend for multiple players).
+- `UnderwaterFX` is per-camera, so each client renders its own depth.
+- Death rule in co-op: like Lethal Company, loot is lost only if the whole crew dies.

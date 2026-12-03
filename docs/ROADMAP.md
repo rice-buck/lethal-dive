@@ -1,0 +1,35 @@
+# Roadmap
+
+Each phase ends with something playable for feedback.
+
+| Phase | Content | Status |
+|---|---|---|
+| 0. Setup | Project, structure, input, balance file, menus, sandbox/dev mode | ✅ built |
+| 1. Swimming | Swim/walk controller, underwater fog & light by depth, marine snow, oxygen, drowning, flares | ✅ built |
+| 2. Bell loop | Boat graybox, bell lower/raise, bell air reserve, carrying, weight/buoyancy, two-handed items, stowing, unload to cargo | ✅ built |
+| 3. Scrap & economy | Item set, reef scrap spawns, scanning, shore + merchant, quota (3 dives), game over, death penalty | ✅ built |
+| 4. Coral reef + shark | Designed reef (7 areas, tunnels, shelters, landmarks, sea life), shark AI, visual overhaul (boat, bell, items, water, caustics, god rays), animation, synthesized audio | ✅ built |
+| 5. Shop & equipment | Terminal store, drone delivery to the pad, tanks (12/15 min), flippers (+20%), headlamps, spear gun, flares for sale | next |
+| 6. Shipwreck + haunted diver | Wreck interior with rooms, diver AI (search, spear gun, confined to wreck) | |
+| 7. The depths + octopus | Dark open map, octopus camouflage/ambush/grab, light as the counter | |
+| 8. Travel & balance | Map selection at the helm with travel costs, quota scaling, full-run tuning | |
+| 9. Horror polish | Audio (most important), real models, menus, saving | |
+| 10. Co-op (optional) | Networking, proximity voice | |
+
+## Feedback wanted after Phase 4
+- Shark: too easy / too scary? Circle time (7–12 s), telegraph (1.1 s), bite (35), spawn delay (45 s / 25 s).
+- Can you read the "about to charge" warning in time? Are the tunnels/shelters easy enough to find?
+- Map: which areas feel good, which feel empty? Is the drop-off scary enough?
+- Look: water colour, fog distance, god rays, caustics: too much or too little?
+- Sound: ambience, heartbeat, sting. Anything annoying?
+- Boat and bell design: anything you want changed?
+
+## Feedback wanted after Phases 0–3 (answered)
+- Does swimming feel good? Too floaty / too fast / too slow? (`SWIM_SPEED`, `SWIM_ACCEL`)
+- Is the bell air (20 min) + tank (8 min) a good clock? Too generous?
+- Does carrying heavy loot (sinking) feel good or annoying? (`SINK_PER_LB`)
+- Is the bell's 30 capacity the right "cram" pressure?
+- Is the first quota ($130) too easy for 3 reef dives?
+- Underwater look: fog too thick/thin? Reef readable?
+- Selling: is the merchant list OK, or do you want to carry items to the counter like Lethal Company?
+- The HUD shows distance to the bell. Keep it, or make it an equipment item (more horror)?

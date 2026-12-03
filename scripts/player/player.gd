@@ -1,0 +1,674 @@
+class_name Player
+extends CharacterBody3D
+## First-person diver. Walks on the boat / in the bell, swims in open water.
+## Co-op note: only the local player (is_local) reads input. A remote player would be driven
+## by synced state; everything else (vitals, inventory) already lives on this node.
+
+signal died(cause: String)
+signal inventory_changed
+
+enum Mode { FOOT, SWIM, NOCLIP }
+
+var world: World
+var peer_id := 1
+var is_local := true
+var input_enabled := true
+
+var mode: Mode = Mode.FOOT
+var head: Node3D
+var camera: Camera3D
+var hand: Node3D
+var stash: Node3D
+var bubbles: CPUParticles3D
+
+var max_oxygen := Balance.TANK_SECONDS
+var oxygen := Balance.TANK_SECONDS
+var health := Balance.MAX_HEALTH
+var dead := false
+var speed_bonus := 0.0             # flippers (Phase 5)
+
+var slots: Array = []
+var selected := 0
+
+var in_air_pocket := false
+var head_under := false
+var sprinting := false
+
+var _look_target: Object = null
+var _yaw := 0.0
+var _pitch := 0.0
+var _scan_cd := 0.0
+var _breath_t := 0.0
+var _o2_warned: Dictionary = {}
+var _noclip_was := false
+var _trauma := 0.0
+var _bob_t := 0.0
+var _step_acc := 0.0
+var _clock := 0.0
+var _was_head_under := false
+var _hand_lag := Vector2.ZERO
+var _blood: CPUParticles3D
+var _blood_burst: CPUParticles3D
+const HAND_BASE := Vector3(0.32, -0.3, -0.55)
+
+
+func build() -> void:
+	name = "Player"
+	add_to_group("players")
+	collision_layer = Layers.PLAYER
+	collision_mask = Layers.WORLD
+	floor_snap_length = 0.35
+	floor_max_angle = deg_to_rad(50.0)
+	slots.resize(Balance.INVENTORY_SLOTS)
+
+	var cs := CollisionShape3D.new()
+	var cap := CapsuleShape3D.new()
+	cap.radius = 0.35
+	cap.height = 1.7
+	cs.shape = cap
+	cs.position = Vector3(0, 0.85, 0)
+	add_child(cs)
+
+	head = Node3D.new()
+	head.name = "Head"
+	head.position = Vector3(0, 1.55, 0)
+	add_child(head)
+
+	camera = Camera3D.new()
+	camera.fov = 75.0
+	camera.near = 0.05
+	camera.far = 700.0
+	head.add_child(camera)
+	camera.current = true
+
+	hand = Node3D.new()
+	hand.name = "Hand"
+	hand.position = Vector3(0.32, -0.3, -0.55)
+	camera.add_child(hand)
+
+	stash = Node3D.new()
+	stash.name = "Stash"
+	stash.visible = false
+	add_child(stash)
+
+	bubbles = CPUParticles3D.new()
+	bubbles.amount = 14
+	bubbles.lifetime = 2.5
+	bubbles.one_shot = true
+	bubbles.explosiveness = 0.85
+	bubbles.local_coords = false
+	bubbles.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	bubbles.emission_sphere_radius = 0.08
+	bubbles.direction = Vector3.UP
+	bubbles.spread = 20.0
+	bubbles.initial_velocity_min = 0.4
+	bubbles.initial_velocity_max = 0.9
+	bubbles.gravity = Vector3(0, 1.4, 0)
+	bubbles.scale_amount_min = 0.4
+	bubbles.scale_amount_max = 1.3
+	var bm := SphereMesh.new()
+	bm.radius = 0.025
+	bm.height = 0.05
+	bm.radial_segments = 8
+	bm.rings = 4
+	var bmat := StandardMaterial3D.new()
+	bmat.albedo_color = Color(0.85, 0.95, 1.0, 0.55)
+	bmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	bmat.roughness = 0.1
+	bm.material = bmat
+	bubbles.mesh = bm
+	bubbles.position = Vector3(0, -0.05, -0.3)
+	bubbles.emitting = false
+	head.add_child(bubbles)
+
+	_blood = _make_blood(18, 3.0, false)
+	_blood.position = Vector3(0, 0.9, 0.2)
+	add_child(_blood)
+	_blood_burst = _make_blood(60, 2.5, true)
+	_blood_burst.position = Vector3(0, 1.0, -0.4)
+	add_child(_blood_burst)
+
+
+func _make_blood(amount: int, lifetime: float, burst: bool) -> CPUParticles3D:
+	var p := CPUParticles3D.new()
+	p.amount = amount
+	p.lifetime = lifetime
+	p.one_shot = burst
+	p.explosiveness = 0.9 if burst else 0.0
+	p.local_coords = false
+	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	p.emission_sphere_radius = 0.25 if burst else 0.15
+	p.direction = Vector3.UP
+	p.spread = 180.0
+	p.initial_velocity_min = 0.1
+	p.initial_velocity_max = 1.4 if burst else 0.3
+	p.gravity = Vector3(0, 0.05, 0)
+	p.damping_min = 1.0
+	p.damping_max = 2.0
+	p.scale_amount_min = 1.0
+	p.scale_amount_max = 3.5
+	var curve := Curve.new()
+	curve.max_value = 2.0
+	curve.add_point(Vector2(0, 0.3))
+	curve.add_point(Vector2(0.3, 1.0))
+	curve.add_point(Vector2(1, 1.6))
+	p.scale_amount_curve = curve
+	var grad := Gradient.new()
+	grad.set_color(0, Color(0.55, 0.0, 0.0, 0.85))
+	grad.set_color(1, Color(0.3, 0.0, 0.0, 0.0))
+	p.color_ramp = grad
+	var m := SphereMesh.new()
+	m.radius = 0.06
+	m.height = 0.12
+	m.radial_segments = 6
+	m.rings = 3
+	var mat := StandardMaterial3D.new()
+	mat.vertex_color_use_as_albedo = true
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.material = mat
+	p.mesh = m
+	p.emitting = false
+	return p
+
+
+# ------------------------------------------------------------------ input
+
+func _can_act() -> bool:
+	return is_local and input_enabled and not dead and not GameState.is_ui_locked() and not get_tree().paused
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not _can_act():
+		return
+	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		var mm := event as InputEventMouseMotion
+		_yaw -= mm.relative.x * Balance.MOUSE_SENSITIVITY
+		_pitch = clampf(_pitch - mm.relative.y * Balance.MOUSE_SENSITIVITY, -1.5, 1.5)
+		rotation.y = _yaw
+		head.rotation.x = _pitch
+		_hand_lag += mm.relative * 0.00035
+		_hand_lag = _hand_lag.limit_length(0.05)
+	elif event.is_action_pressed("interact"):
+		_try_interact()
+	elif event.is_action_pressed("drop"):
+		drop_selected()
+	elif event.is_action_pressed("use_item"):
+		_use_selected()
+	elif event.is_action_pressed("scan"):
+		scan()
+	elif event.is_action_pressed("slot_1"):
+		select_slot(0)
+	elif event.is_action_pressed("slot_2"):
+		select_slot(1)
+	elif event.is_action_pressed("slot_3"):
+		select_slot(2)
+	elif event.is_action_pressed("slot_4"):
+		select_slot(3)
+	elif event.is_action_pressed("slot_next"):
+		select_slot(wrapi(selected + 1, 0, slots.size()))
+	elif event.is_action_pressed("slot_prev"):
+		select_slot(wrapi(selected - 1, 0, slots.size()))
+
+
+# ------------------------------------------------------------------ movement
+
+func _physics_process(delta: float) -> void:
+	if world == null:
+		return
+	if dead:
+		velocity = Vector3.ZERO
+		return
+	_update_water_flags()
+
+	var input_dir := Vector2.ZERO
+	var up := 0.0
+	sprinting = false
+	if _can_act():
+		input_dir = Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+		up = Input.get_action_strength("move_up") - Input.get_action_strength("move_down")
+		sprinting = Input.is_action_pressed("sprint")
+
+	if Dev.noclip != _noclip_was:
+		_noclip_was = Dev.noclip
+		collision_mask = 0 if Dev.noclip else Layers.WORLD
+
+	if Dev.noclip:
+		mode = Mode.NOCLIP
+		_move_noclip(input_dir, up)
+	elif mode == Mode.SWIM:
+		_move_swim(delta, input_dir, up)
+	else:
+		_move_foot(delta, input_dir)
+
+	_update_vitals(delta)
+	_update_look_target()
+	_scan_cd = maxf(_scan_cd - delta, 0.0)
+
+
+func _update_water_flags() -> void:
+	var head_pos := head.global_position
+	var bell := world.bell
+	in_air_pocket = bell.is_point_inside(head_pos) or bell.is_point_inside(global_position + Vector3(0, 0.5, 0))
+	head_under = head_pos.y < Balance.WATER_Y and not in_air_pocket
+	var body_in_water := global_position.y + 0.9 < Balance.WATER_Y and not in_air_pocket
+	if not Dev.noclip:
+		mode = Mode.SWIM if body_in_water else Mode.FOOT
+	# Floating motion while swimming/flying: no floor snapping, every surface is a wall.
+	var want_motion := CharacterBody3D.MOTION_MODE_GROUNDED if (mode == Mode.FOOT and not Dev.noclip) else CharacterBody3D.MOTION_MODE_FLOATING
+	if motion_mode != want_motion:
+		motion_mode = want_motion
+
+
+func speed_factor() -> float:
+	var f := clampf(1.0 - total_weight() * Balance.WEIGHT_SPEED_PER_LB, Balance.MIN_SPEED_FACTOR, 1.0)
+	return f * (1.0 + speed_bonus)
+
+
+func _move_foot(delta: float, input_dir: Vector2) -> void:
+	var speed := Balance.WALK_SPEED * speed_factor()
+	if sprinting:
+		speed *= Balance.SPRINT_MULT
+	var dir := transform.basis * Vector3(input_dir.x, 0.0, input_dir.y)
+	dir.y = 0.0
+	if is_on_floor():
+		velocity.x = dir.x * speed
+		velocity.z = dir.z * speed
+		if _can_act() and Input.is_action_just_pressed("move_up"):
+			velocity.y = Balance.JUMP_VELOCITY
+	else:
+		velocity.x = lerpf(velocity.x, dir.x * speed, clampf(4.0 * delta, 0.0, 1.0))
+		velocity.z = lerpf(velocity.z, dir.z * speed, clampf(4.0 * delta, 0.0, 1.0))
+		velocity.y -= Balance.GRAVITY * delta
+	move_and_slide()
+
+
+func _move_swim(delta: float, input_dir: Vector2, up: float) -> void:
+	# Subnautica-style: W swims where you look (including up/down), Space/C for straight up/down.
+	var wish := camera.global_transform.basis * Vector3(input_dir.x, 0.0, input_dir.y)
+	wish += Vector3.UP * up
+	if wish.length() > 1.0:
+		wish = wish.normalized()
+	var spd := Balance.SWIM_SPEED * speed_factor()
+	if sprinting:
+		spd *= Balance.SWIM_SPRINT_MULT
+	velocity = velocity.lerp(wish * spd, clampf(Balance.SWIM_ACCEL * delta, 0.0, 1.0))
+	# Buoyancy: heavy loot drags you down.
+	velocity.y -= (Balance.BASE_SINK + total_weight() * Balance.SINK_PER_LB) * delta
+	# Can't leave the water by swimming up — just bob at the surface.
+	if head.global_position.y > Balance.WATER_Y + 0.3 and velocity.y > 0.0:
+		velocity.y = 0.0
+	move_and_slide()
+
+
+func _move_noclip(input_dir: Vector2, up: float) -> void:
+	var wish := camera.global_transform.basis * Vector3(input_dir.x, 0.0, input_dir.y)
+	wish += Vector3.UP * up
+	var spd := Balance.NOCLIP_SPEED * Dev.noclip_speed * (2.5 if sprinting else 1.0)
+	velocity = wish * spd
+	move_and_slide()
+
+
+func teleport(pos: Vector3, yaw: float) -> void:
+	global_position = pos
+	velocity = Vector3.ZERO
+	_yaw = yaw
+	rotation.y = yaw
+	_pitch = 0.0
+	head.rotation.x = 0.0
+
+
+# ------------------------------------------------------------------ vitals
+
+func _update_vitals(delta: float) -> void:
+	if Dev.god_mode:
+		oxygen = max_oxygen
+		health = Balance.MAX_HEALTH
+		return
+	if in_air_pocket and world.bell.bell_state != DivingBell.BellState.DOCKED:
+		# Breathing bell air; the bell also tops up your tank from its reserve.
+		if oxygen < max_oxygen:
+			var want := minf(Balance.BELL_REFILL_RATE * delta, max_oxygen - oxygen)
+			oxygen += world.bell.supply_air(want)
+	elif head_under:
+		var burn := Balance.SPRINT_O2_MULT if (sprinting and mode == Mode.SWIM) else 1.0
+		oxygen = maxf(oxygen - delta * burn, 0.0)
+		_breath_t += delta
+		if _breath_t > 3.5:
+			_breath_t = 0.0
+			bubbles.restart()
+			Sfx.play("breath", self, -16.0, randf_range(0.9, 1.1))
+	elif global_position.y > Balance.WATER_Y + 0.5:
+		oxygen = minf(max_oxygen, oxygen + Balance.SURFACE_REFILL_RATE * delta)
+	# (treading water at the surface: breathing air, tank untouched)
+
+	for th in Balance.O2_WARNINGS:
+		var t: float = th
+		if oxygen < t and head_under and not _o2_warned.has(t):
+			_o2_warned[t] = true
+			GameState.toast("Oxygen low: %s left!" % Balance.fmt_time(oxygen), 3.0)
+		elif oxygen > t + 5.0 and _o2_warned.has(t):
+			_o2_warned.erase(t)
+
+	if oxygen <= 0.0 and head_under:
+		damage(Balance.DROWN_DPS * delta, "Drowned")
+
+
+func damage(amount: float, cause: String) -> void:
+	if dead or Dev.god_mode:
+		return
+	health -= amount
+	if health <= 0.0:
+		health = 0.0
+		dead = true
+		died.emit(cause)
+
+
+func revive() -> void:
+	dead = false
+	health = Balance.MAX_HEALTH
+	oxygen = max_oxygen
+	velocity = Vector3.ZERO
+	_o2_warned.clear()
+
+
+# ------------------------------------------------------------------ looking / interacting
+
+func _update_look_target() -> void:
+	_look_target = null
+	if not _can_act():
+		return
+	var from := camera.global_position
+	var to := from - camera.global_transform.basis.z * Balance.INTERACT_RANGE
+	var q := PhysicsRayQueryParameters3D.create(from, to, Layers.WORLD | Layers.ITEMS | Layers.INTERACT, [get_rid()])
+	q.collide_with_areas = true
+	var res := get_world_3d().direct_space_state.intersect_ray(q)
+	if res.is_empty():
+		return
+	var col: Object = res["collider"]
+	if col is Item:
+		if (col as Item).state != Item.State.HELD:
+			_look_target = col
+	elif col is Interactable:
+		_look_target = col
+
+
+func get_prompt_text() -> String:
+	if _look_target == null or not is_instance_valid(_look_target):
+		return ""
+	if _look_target is Item:
+		var it := _look_target as Item
+		var s := "E: Pick up %s" % it.display_name
+		if it.two_handed:
+			s += "   [two-handed]"
+		if it.weight >= 10.0:
+			s += "   %d lb" % int(it.weight)
+		return s
+	if _look_target is Interactable:
+		return (_look_target as Interactable).get_prompt(self)
+	return ""
+
+
+func _try_interact() -> void:
+	if _look_target == null or not is_instance_valid(_look_target):
+		return
+	if _look_target is Item:
+		pick_up(_look_target as Item)
+	elif _look_target is Interactable:
+		(_look_target as Interactable).interact(self)
+
+
+# ------------------------------------------------------------------ inventory
+
+func held_item() -> Item:
+	return slots[selected] as Item
+
+
+func get_items() -> Array:
+	var out: Array = []
+	for it in slots:
+		if it != null:
+			out.append(it)
+	return out
+
+
+func has_item(it: Item) -> bool:
+	return slots.has(it)
+
+
+func total_weight() -> float:
+	var w := 0.0
+	for it in slots:
+		if it != null:
+			w += (it as Item).weight
+	return w
+
+
+func _holding_two_handed() -> bool:
+	var it := held_item()
+	return it != null and it.two_handed
+
+
+func _free_slot() -> int:
+	if slots[selected] == null:
+		return selected
+	return slots.find(null)
+
+
+func pick_up(it: Item) -> bool:
+	if _holding_two_handed():
+		GameState.toast("Hands full — drop the %s first (G)." % held_item().display_name, 2.5)
+		return false
+	var idx := _free_slot()
+	if idx == -1:
+		GameState.toast("Inventory full (4 slots).", 2.0)
+		return false
+	slots[idx] = it
+	selected = idx
+	it.on_picked_up(stash)
+	_refresh_held()
+	it.pop()
+	Sfx.play("pickup", self, -8.0, randf_range(0.95, 1.08))
+	return true
+
+
+## Put an item straight into the inventory (crate, dev spawn). Returns false if no room.
+func give_item(it: Item) -> bool:
+	if _holding_two_handed() or _free_slot() == -1:
+		return false
+	return pick_up(it)
+
+
+func select_slot(i: int) -> void:
+	if i == selected:
+		return
+	if _holding_two_handed():
+		GameState.toast("You need both hands for the %s." % held_item().display_name, 2.0)
+		return
+	selected = i
+	_refresh_held()
+
+
+func _refresh_held() -> void:
+	for i in slots.size():
+		var it := slots[i] as Item
+		if it != null:
+			it.hold_in(hand if i == selected else stash, i == selected)
+	inventory_changed.emit()
+
+
+func remove_item(it: Item) -> void:
+	var idx := slots.find(it)
+	if idx != -1:
+		slots[idx] = null
+		_refresh_held()
+
+
+## Destroys everything carried (death). Returns the scrap value lost.
+func clear_inventory() -> int:
+	var lost := 0
+	for i in slots.size():
+		var it := slots[i] as Item
+		if it != null:
+			if it.is_scrap:
+				lost += it.value
+			it.queue_free()
+			slots[i] = null
+	inventory_changed.emit()
+	return lost
+
+
+func drop_selected() -> void:
+	var it := held_item()
+	if it == null:
+		return
+	# Dropping inside the bell stows the item on its racks.
+	if world.bell.is_point_inside(global_position + Vector3(0, 0.9, 0)):
+		slots[selected] = null
+		if world.bell.try_stow(it):
+			GameState.toast("Stowed %s in the bell  (%d/%d)" % [it.display_name, world.bell.used_volume, Balance.BELL_CAPACITY], 2.0)
+			_refresh_held()
+			return
+		slots[selected] = it
+		return
+	slots[selected] = null
+	var fwd := -camera.global_transform.basis.z
+	var from := camera.global_position
+	var target := from + fwd * 0.9 + Vector3(0, -0.25, 0)
+	var q := PhysicsRayQueryParameters3D.create(from, target, Layers.WORLD, [get_rid()])
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	if not hit.is_empty():
+		var hp: Vector3 = hit["position"]
+		target = hp - fwd * 0.35
+	var xf := Transform3D(Basis.from_euler(Vector3(0.0, rotation.y, 0.0)), target)
+	it.on_dropped(world.get_drop_parent(target), xf, velocity * 0.5 + fwd * 0.8)
+	_refresh_held()
+	Sfx.play("drop", self, -10.0, randf_range(0.9, 1.1))
+
+
+func _use_selected() -> void:
+	var it := held_item()
+	if it != null and it.has_method("use_item"):
+		it.call("use_item", self)
+
+
+func scan() -> void:
+	if _scan_cd > 0.0:
+		return
+	_scan_cd = Balance.SCAN_COOLDOWN
+	var count := 0
+	var total := 0
+	for node in get_tree().get_nodes_in_group("items"):
+		var it := node as Item
+		if it == null or it.state == Item.State.HELD:
+			continue
+		if it.global_position.distance_to(global_position) > Balance.SCAN_RANGE:
+			continue
+		it.show_scan(Balance.SCAN_SHOW_SECONDS)
+		if it.is_scrap:
+			count += 1
+			total += it.value
+	world.hud.flash_scan(count, total)
+	Sfx.play("scan", self, -6.0)
+	_spawn_scan_wave()
+
+
+func _spawn_scan_wave() -> void:
+	var wave := MeshInstance3D.new()
+	var sm := SphereMesh.new()
+	sm.radius = 1.0
+	sm.height = 2.0
+	sm.radial_segments = 32
+	sm.rings = 16
+	wave.mesh = sm
+	var mat := Shaders.scan_wave()
+	wave.material_override = mat
+	wave.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	world.add_child(wave)
+	wave.global_position = camera.global_position
+	wave.scale = Vector3.ONE * 0.5
+	var tw := wave.create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(wave, "scale", Vector3.ONE * Balance.SCAN_RANGE, 0.75).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+	tw.tween_method(_set_wave_fade.bind(mat), 1.0, 0.0, 0.75)
+	tw.chain().tween_callback(wave.queue_free)
+
+
+func _set_wave_fade(v: float, mat: ShaderMaterial) -> void:
+	mat.set_shader_parameter("fade", v)
+
+
+## Hit by a monster: damage + shake + knockback + blood.
+func take_hit(amount: float, cause: String, from: Vector3) -> void:
+	_trauma = minf(_trauma + 0.9, 1.0)
+	var away := global_position - from
+	away.y *= 0.3
+	if away.length() > 0.01:
+		velocity += away.normalized() * 5.0
+	_blood_burst.restart()
+	world.hud.hit_flash()
+	damage(amount, cause)
+
+
+func add_trauma(t: float) -> void:
+	_trauma = minf(_trauma + t, 1.0)
+
+
+# ------------------------------------------------------------------ camera feel
+
+func _process(delta: float) -> void:
+	if world == null or head == null:
+		return
+	_clock += delta
+	var hv := Vector2(velocity.x, velocity.z).length()
+	var y_off := 0.0
+	var roll := 0.0
+	var pitch_off := 0.0
+	if dead:
+		y_off = -0.6
+		roll = 0.35
+	elif mode == Mode.FOOT and is_on_floor() and hv > 0.5:
+		_bob_t += delta * hv * 1.9
+		y_off = -absf(sin(_bob_t)) * 0.05
+		_step_acc += delta * hv
+		if _step_acc > 1.7:
+			_step_acc = 0.0
+			Sfx.play("step", self, -14.0 if world.boat.contains_point(global_position) else -18.0, randf_range(0.85, 1.15))
+	elif mode == Mode.SWIM:
+		_bob_t += delta
+		y_off = sin(_bob_t * 1.3) * 0.045
+		var local_v := global_transform.basis.inverse() * velocity
+		roll = clampf(-local_v.x * 0.012, -0.05, 0.05) + sin(_bob_t * 0.9) * 0.01
+	# Gentle sea swell while standing on the boat at sea.
+	if mode == Mode.FOOT and global_position.y > Balance.WATER_Y + 0.5 and world.location != null and world.location.is_dive_site:
+		roll += sin(_clock * 0.55) * 0.012
+		pitch_off += sin(_clock * 0.42 + 1.3) * 0.008
+		y_off += sin(_clock * 0.5) * 0.04
+	# Shake.
+	_trauma = maxf(_trauma - delta * 1.4, 0.0)
+	var sh := _trauma * _trauma
+	var shake := Vector3(randf_range(-1, 1), randf_range(-1, 1), 0) * sh * 0.12
+	roll += randf_range(-1, 1) * sh * 0.08
+	pitch_off += randf_range(-1, 1) * sh * 0.05
+	head.position = Vector3(0, 1.55 + y_off, 0) + shake
+	camera.rotation = Vector3(pitch_off, 0.0, roll)
+	var fov_target := 75.0
+	if sprinting and hv > 3.0:
+		fov_target = 81.0
+	camera.fov = lerpf(camera.fov, fov_target, clampf(delta * 4.0, 0.0, 1.0))
+	# Hand sway.
+	_hand_lag = _hand_lag.lerp(Vector2.ZERO, clampf(delta * 6.0, 0.0, 1.0))
+	hand.position = HAND_BASE + Vector3(-_hand_lag.x + sin(_bob_t) * 0.008, y_off * 0.5 + _hand_lag.y, 0.0)
+	# Splash when crossing the surface.
+	if head_under != _was_head_under and not in_air_pocket:
+		_was_head_under = head_under
+		Sfx.play("splash", self, -6.0, 1.1 if head_under else 0.9)
+	# Blood trail while injured underwater (sharks smell it).
+	var bleeding := health < Balance.PLAYER_BLEED_HEALTH and head_under and not dead
+	if _blood.emitting != bleeding:
+		_blood.emitting = bleeding
+
+
+func get_inspect_text() -> String:
+	return "Player (peer %d)\nmode %s   O2 %.0f/%.0f   HP %.0f\nweight %.1f lb   speed x%.2f   air pocket %s" % [
+		peer_id, Mode.keys()[mode], oxygen, max_oxygen, health, total_weight(), speed_factor(), in_air_pocket]

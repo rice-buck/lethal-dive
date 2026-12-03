@@ -1,0 +1,95 @@
+class_name Balance
+extends RefCounted
+## Every gameplay number lives here, so tuning never means hunting through code.
+## Times are in seconds, speeds in m/s, weights in lb.
+
+# --- World ---
+const WATER_Y := 0.0
+
+# --- Run / quota ---
+const DIVES_PER_QUOTA := 3
+const START_QUOTA := 130
+const START_MONEY := 0
+const SANDBOX_START_MONEY := 9999
+const START_FLARES := 6
+const QUOTA_GROWTH := 1.3          # next quota = current * growth + flat, +-random
+const QUOTA_FLAT_INCREASE := 60
+
+# --- Player ---
+const MAX_HEALTH := 100.0
+const TANK_SECONDS := 480.0          # starter tank: 8 minutes
+const SURFACE_REFILL_RATE := 120.0   # tank-seconds per second while standing on the boat / pier
+const DROWN_DPS := 12.0              # health lost per second with an empty tank
+const WALK_SPEED := 4.5
+const SPRINT_MULT := 1.5
+const JUMP_VELOCITY := 4.8
+const GRAVITY := 14.0
+const SWIM_SPEED := 4.0
+const SWIM_SPRINT_MULT := 1.5
+const SWIM_ACCEL := 3.0              # how quickly swim velocity catches up (higher = snappier)
+const SPRINT_O2_MULT := 1.75         # sprint-swimming burns air faster
+const BASE_SINK := 0.15              # slight negative buoyancy with empty hands
+const SINK_PER_LB := 0.04            # extra sinking per lb carried (the buoyancy mechanic)
+const WEIGHT_SPEED_PER_LB := 0.004   # speed lost per lb carried
+const MIN_SPEED_FACTOR := 0.45
+const NOCLIP_SPEED := 12.0
+const MOUSE_SENSITIVITY := 0.0025
+const INVENTORY_SLOTS := 4
+const INTERACT_RANGE := 2.6
+const SCAN_RANGE := 25.0
+const SCAN_SHOW_SECONDS := 5.0
+const SCAN_COOLDOWN := 1.5
+const O2_WARNINGS := [60.0, 20.0]
+
+# --- Future equipment hooks (Phase 5) ---
+const FLIPPERS_SPEED_BONUS := 0.20
+
+# --- Diving bell ---
+const BELL_AIR_SECONDS := 1200.0     # air reserve per dive (20 min). Drains 1/s while the bell is down.
+const BELL_REFILL_RATE := 60.0       # tank-seconds added per second while standing in the bell
+const BELL_REFILL_COST := 0.5        # reserve-seconds spent per tank-second refilled
+const BELL_CAPACITY := 30            # volume units
+const BELL_SPEED := 4.0
+const BELL_FAST_MULT := 6.0          # dev "fast bell"
+const BELL_AIR_WARNINGS := [180.0, 60.0, 20.0]
+
+# --- Flares ---
+const FLARE_RANGE := 10.0
+const FLARE_ENERGY := 2.2
+
+# --- Coral reef ---
+const REEF_SCRAP_MIN := 12
+const REEF_SCRAP_MAX := 16
+
+# --- Shark (reef) ---
+const SHARK_SPAWN_DELAY_FIRST := 45.0   # seconds into the first dive of a quota before it shows up
+const SHARK_SPAWN_DELAY := 25.0         # later dives
+const SHARK_PATROL_SPEED := 2.6
+const SHARK_CIRCLE_SPEED := 3.8
+const SHARK_CHARGE_SPEED := 12.5
+const SHARK_DETECT_RADIUS := 20.0
+const SHARK_BLOOD_DETECT_MULT := 1.7    # injured divers are noticed from much further away
+const SHARK_GIVE_UP_RADIUS := 45.0
+const SHARK_CIRCLE_TIME_MIN := 7.0
+const SHARK_CIRCLE_TIME_MAX := 12.0
+const SHARK_CIRCLE_RADIUS_START := 10.0
+const SHARK_CIRCLE_RADIUS_END := 5.0
+const SHARK_TELEGRAPH_TIME := 1.1       # the "it's about to charge" warning
+const SHARK_CHARGE_TIME := 2.2
+const SHARK_BITE_DAMAGE := 35.0
+const SHARK_BITE_RANGE := 2.1
+const SHARK_RETREAT_TIME := 14.0
+const SHARK_LOSE_INTEREST_TIME := 6.0   # seconds it can't reach you before it gives up
+const SHARK_REACH_RADIUS := 0.85        # can't fit through gaps narrower than ~1.7 m
+const PLAYER_BLEED_HEALTH := 70.0       # below this you leave a blood trail
+
+
+static func next_quota(current: int, rng: RandomNumberGenerator) -> int:
+	var grown := float(current) * QUOTA_GROWTH + QUOTA_FLAT_INCREASE
+	grown *= rng.randf_range(0.95, 1.1)
+	return int(roundf(grown / 5.0) * 5.0)
+
+
+static func fmt_time(seconds: float) -> String:
+	var s := maxi(int(ceilf(seconds)), 0)
+	return "%d:%02d" % [floori(s / 60.0), s % 60]

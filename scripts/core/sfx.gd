@@ -1,0 +1,432 @@
+class_name Sfx
+extends RefCounted
+## Every sound in the game is synthesized here at startup (no audio files needed).
+## Replace any entry with a real recording later by loading an AudioStream in stream().
+
+const RATE := 22050
+const ALL := ["amb_surface", "amb_under", "breath", "heartbeat", "sting", "bite", "bell_clank", "lever",
+	"winch", "pickup", "drop", "stow", "scan", "sell", "flare_ignite", "flare_loop", "splash", "warn",
+	"death", "step", "creak", "drone"]
+
+static var _cache: Dictionary = {}
+static var _lowpass_idx := -1
+
+
+static func preload_all() -> void:
+	for id in ALL:
+		stream(str(id))
+
+
+static func stream(id: String) -> AudioStreamWAV:
+	if _cache.has(id):
+		return _cache[id]
+	var s := _generate(id)
+	_cache[id] = s
+	return s
+
+
+## One-shot non-positional sound.
+static func play(id: String, parent: Node, volume_db: float = 0.0, pitch: float = 1.0) -> AudioStreamPlayer:
+	var p := AudioStreamPlayer.new()
+	p.stream = stream(id)
+	p.volume_db = volume_db
+	p.pitch_scale = pitch
+	parent.add_child(p)
+	p.play()
+	p.finished.connect(p.queue_free)
+	return p
+
+
+## One-shot positional sound.
+static func play_at(id: String, parent: Node, pos: Vector3, volume_db: float = 0.0, pitch: float = 1.0,
+		max_dist: float = 45.0) -> AudioStreamPlayer3D:
+	var p := AudioStreamPlayer3D.new()
+	p.stream = stream(id)
+	p.volume_db = volume_db
+	p.pitch_scale = pitch
+	p.max_distance = max_dist
+	p.unit_size = 8.0
+	parent.add_child(p)
+	p.global_position = pos
+	p.play()
+	p.finished.connect(p.queue_free)
+	return p
+
+
+## Muffles everything while the camera is underwater.
+static func set_underwater(on: bool) -> void:
+	if _lowpass_idx == -1:
+		var lp := AudioEffectLowPassFilter.new()
+		lp.cutoff_hz = 1100.0
+		lp.resonance = 0.6
+		AudioServer.add_bus_effect(0, lp)
+		_lowpass_idx = AudioServer.get_bus_effect_count(0) - 1
+	AudioServer.set_bus_effect_enabled(0, _lowpass_idx, on)
+
+
+# ------------------------------------------------------------------ synthesis
+
+static func _generate(id: String) -> AudioStreamWAV:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(id)
+	match id:
+		"amb_surface":
+			return _wav(_amb_surface(rng), true)
+		"amb_under":
+			return _wav(_amb_under(rng), true)
+		"breath":
+			return _wav(_bubbles(rng, 1.1, 9, 0.35), false)
+		"heartbeat":
+			return _wav(_heartbeat(), true)
+		"sting":
+			return _wav(_sting(rng), false)
+		"bite":
+			return _wav(_bite(rng), false)
+		"bell_clank":
+			return _wav(_metal(rng, 2.4, 170.0, 1.0), false)
+		"lever":
+			return _wav(_lever(rng), false)
+		"winch":
+			return _wav(_winch(rng), true)
+		"pickup":
+			return _wav(_sweep(0.16, 520.0, 980.0, 0.35), false)
+		"drop":
+			return _wav(_thud(rng, 0.25, 120.0, 0.5), false)
+		"stow":
+			return _wav(_metal(rng, 0.5, 420.0, 0.45), false)
+		"scan":
+			return _wav(_ping(), false)
+		"sell":
+			return _wav(_coins(), false)
+		"flare_ignite":
+			return _wav(_ignite(rng), false)
+		"flare_loop":
+			return _wav(_hiss(rng), true)
+		"splash":
+			return _wav(_splash(rng), false)
+		"warn":
+			return _wav(_warn(), false)
+		"death":
+			return _wav(_death(rng), false)
+		"step":
+			return _wav(_thud(rng, 0.14, 95.0, 0.35), false)
+		"creak":
+			return _wav(_creak(rng), false)
+		"drone":
+			return _wav(_drone(rng), true)
+	return _wav(PackedFloat32Array([0.0, 0.0]), false)
+
+
+static func _wav(data: PackedFloat32Array, loop: bool) -> AudioStreamWAV:
+	var n := data.size()
+	var bytes := PackedByteArray()
+	bytes.resize(n * 2)
+	for i in n:
+		bytes.encode_s16(i * 2, int(clampf(data[i], -1.0, 1.0) * 32000.0))
+	var w := AudioStreamWAV.new()
+	w.format = AudioStreamWAV.FORMAT_16_BITS
+	w.mix_rate = RATE
+	w.stereo = false
+	w.data = bytes
+	if loop:
+		w.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		w.loop_begin = 0
+		w.loop_end = n
+	return w
+
+
+static func _buf(seconds: float) -> PackedFloat32Array:
+	var b := PackedFloat32Array()
+	b.resize(int(seconds * RATE))
+	b.fill(0.0)
+	return b
+
+
+## Crossfades the last `fade` seconds onto the start so the loop is seamless. Output is shorter by `fade`.
+static func _loopify(d: PackedFloat32Array, fade: float) -> PackedFloat32Array:
+	var f := int(fade * RATE)
+	var n := d.size() - f
+	var out := PackedFloat32Array()
+	out.resize(n)
+	for i in n:
+		out[i] = d[i]
+	for i in f:
+		var k := float(i) / float(f)
+		out[i] = d[i] * k + d[n + i] * (1.0 - k)
+	return out
+
+
+static func _normalize(d: PackedFloat32Array, peak: float) -> PackedFloat32Array:
+	var m := 0.0001
+	for v in d:
+		m = maxf(m, absf(v))
+	var g := peak / m
+	for i in d.size():
+		d[i] *= g
+	return d
+
+
+static func _amb_surface(rng: RandomNumberGenerator) -> PackedFloat32Array:
+	var length := 6.0
+	var d := _buf(length + 0.5)
+	var brown := 0.0
+	var lp := 0.0
+	var hp := 0.0
+	for i in d.size():
+		var t := float(i) / RATE
+		brown = brown * 0.995 + rng.randf_range(-1.0, 1.0) * 0.06
+		lp += (brown - lp) * 0.08
+		var white := rng.randf_range(-1.0, 1.0)
+		hp += (white - hp) * 0.35
+		var swell := 0.55 + 0.45 * sin(TAU * t / length) * sin(TAU * 2.0 * t / length + 1.0)
+		d[i] = lp * swell * 1.3 + hp * 0.035 * swell
+	return _normalize(_loopify(d, 0.5), 0.55)
+
+
+static func _amb_under(rng: RandomNumberGenerator) -> PackedFloat32Array:
+	var length := 8.0
+	var d := _buf(length + 0.6)
+	var brown := 0.0
+	var lp := 0.0
+	var lp2 := 0.0
+	for i in d.size():
+		var t := float(i) / RATE
+		brown = brown * 0.998 + rng.randf_range(-1.0, 1.0) * 0.04
+		lp += (brown - lp) * 0.02
+		lp2 += (lp - lp2) * 0.05
+		var drone := sin(TAU * 43.75 * t) * 0.18 + sin(TAU * 55.0 * t) * 0.12 * (0.6 + 0.4 * sin(TAU * t / length))
+		var groan := sin(TAU * (110.0 + 6.0 * sin(TAU * t / length * 2.0)) * t) * 0.03 * pow(maxf(sin(TAU * t / length), 0.0), 6.0)
+		d[i] = lp2 * 3.0 + drone + groan
+	return _normalize(_loopify(d, 0.6), 0.6)
+
+
+static func _bubbles(rng: RandomNumberGenerator, length: float, count: int, peak: float) -> PackedFloat32Array:
+	var d := _buf(length)
+	for b in count:
+		var start := int(rng.randf_range(0.02, length - 0.15) * RATE)
+		var dur := rng.randf_range(0.04, 0.09)
+		var f0 := rng.randf_range(260.0, 520.0)
+		var amp := rng.randf_range(0.4, 1.0)
+		var ph := 0.0
+		var n := int(dur * RATE)
+		for i in n:
+			var k := float(i) / float(n)
+			var f := f0 * (1.0 + k * 1.6)
+			ph += TAU * f / RATE
+			var env := sin(PI * k) * (1.0 - k)
+			if start + i < d.size():
+				d[start + i] += sin(ph) * env * amp
+	# soft exhale hiss
+	var lp := 0.0
+	for i in d.size():
+		var k := float(i) / d.size()
+		lp += (rng.randf_range(-1.0, 1.0) - lp) * 0.12
+		d[i] += lp * 0.18 * sin(PI * minf(k * 1.4, 1.0))
+	return _normalize(d, peak)
+
+
+static func _heartbeat() -> PackedFloat32Array:
+	var d := _buf(1.0)
+	for beat in [[0.0, 1.0], [0.27, 0.7]]:
+		var s := int(float(beat[0]) * RATE)
+		var a: float = beat[1]
+		for i in int(0.22 * RATE):
+			var t := float(i) / RATE
+			var env := exp(-t * 16.0) * minf(t * 400.0, 1.0)
+			d[s + i] += (sin(TAU * 46.0 * t) + 0.4 * sin(TAU * 92.0 * t)) * env * a
+	return _normalize(d, 0.9)
+
+
+static func _sting(rng: RandomNumberGenerator) -> PackedFloat32Array:
+	var d := _buf(1.8)
+	var p1 := 0.0
+	var p2 := 0.0
+	var p3 := 0.0
+	var lp := 0.0
+	for i in d.size():
+		var t := float(i) / RATE
+		var env := minf(t * 30.0, 1.0) * exp(-t * 1.6)
+		p1 += TAU * (58.0 - t * 8.0) / RATE
+		p2 += TAU * (61.5 - t * 9.0) / RATE
+		p3 += TAU * (1450.0 - t * 500.0) / RATE
+		var saw := fmod(p1 / TAU, 1.0) * 2.0 - 1.0
+		var saw2 := fmod(p2 / TAU, 1.0) * 2.0 - 1.0
+		lp += ((saw + saw2) * 0.5 - lp) * 0.08
+		var screech := sin(p3 + sin(t * 40.0) * 2.0) * 0.12 * exp(-t * 2.5)
+		var noise := rng.randf_range(-1.0, 1.0) * 0.25 * exp(-t * 8.0)
+		d[i] = (lp * 0.9 + screech + noise) * env
+	return _normalize(d, 0.85)
+
+
+static func _bite(rng: RandomNumberGenerator) -> PackedFloat32Array:
+	var d := _buf(0.7)
+	var lp := 0.0
+	for i in d.size():
+		var t := float(i) / RATE
+		lp += (rng.randf_range(-1.0, 1.0) - lp) * 0.3
+		var crunch := 1.0 if rng.randf() < 0.02 * exp(-t * 6.0) else 0.0
+		d[i] = lp * exp(-t * 7.0) * 0.8 + sin(TAU * 70.0 * t) * exp(-t * 10.0) + crunch * 0.6
+	return _normalize(d, 0.95)
+
+
+static func _metal(rng: RandomNumberGenerator, length: float, base: float, peak: float) -> PackedFloat32Array:
+	var d := _buf(length)
+	var partials := [1.0, 2.32, 3.98, 5.35, 8.1, 11.3]
+	var amps := [1.0, 0.6, 0.45, 0.3, 0.2, 0.12]
+	var decays := [1.2, 1.8, 2.6, 3.6, 5.0, 7.0]
+	for i in d.size():
+		var t := float(i) / RATE
+		var s := 0.0
+		for k in partials.size():
+			s += sin(TAU * base * float(partials[k]) * t) * float(amps[k]) * exp(-t * float(decays[k]) * (2.4 / length))
+		var click := rng.randf_range(-1.0, 1.0) * exp(-t * 120.0)
+		d[i] = s * minf(t * 800.0, 1.0) + click * 0.5
+	return _normalize(d, peak)
+
+
+static func _lever(rng: RandomNumberGenerator) -> PackedFloat32Array:
+	var d := _buf(0.45)
+	for c in [0.0, 0.16]:
+		var s := int(float(c) * RATE)
+		for i in int(0.12 * RATE):
+			var t := float(i) / RATE
+			var v := sin(TAU * 900.0 * t) * 0.4 + sin(TAU * 1650.0 * t) * 0.3 + rng.randf_range(-1.0, 1.0) * 0.4
+			d[s + i] += v * exp(-t * 55.0)
+	return _normalize(d, 0.6)
+
+
+static func _winch(rng: RandomNumberGenerator) -> PackedFloat32Array:
+	var d := _buf(2.2)
+	var lp := 0.0
+	for i in d.size():
+		var t := float(i) / RATE
+		var hum := 0.0
+		for h in 5:
+			hum += sin(TAU * 60.0 * float(h + 1) * t) / float(h + 1)
+		var rattle := 0.6 + 0.4 * sin(TAU * 10.0 * t)
+		lp += (rng.randf_range(-1.0, 1.0) - lp) * 0.1
+		d[i] = hum * 0.35 * rattle + lp * 0.25
+	return _normalize(_loopify(d, 0.2), 0.45)
+
+
+static func _sweep(length: float, f0: float, f1: float, peak: float) -> PackedFloat32Array:
+	var d := _buf(length)
+	var ph := 0.0
+	for i in d.size():
+		var k := float(i) / d.size()
+		ph += TAU * lerpf(f0, f1, k) / RATE
+		d[i] = sin(ph) * sin(PI * k) * (1.0 - k * 0.5)
+	return _normalize(d, peak)
+
+
+static func _thud(rng: RandomNumberGenerator, length: float, f: float, peak: float) -> PackedFloat32Array:
+	var d := _buf(length)
+	var lp := 0.0
+	for i in d.size():
+		var t := float(i) / RATE
+		lp += (rng.randf_range(-1.0, 1.0) - lp) * 0.15
+		d[i] = sin(TAU * f * (1.0 - t * 1.5) * t) * exp(-t * 28.0) + lp * exp(-t * 40.0) * 0.6
+	return _normalize(d, peak)
+
+
+static func _ping() -> PackedFloat32Array:
+	var d := _buf(1.3)
+	for echo in [[0.0, 1.0], [0.28, 0.35], [0.56, 0.12]]:
+		var s := int(float(echo[0]) * RATE)
+		var a: float = echo[1]
+		for i in int(0.6 * RATE):
+			var t := float(i) / RATE
+			if s + i < d.size():
+				d[s + i] += (sin(TAU * 1240.0 * t) + 0.3 * sin(TAU * 2480.0 * t)) * exp(-t * 7.0) * minf(t * 300.0, 1.0) * a
+	return _normalize(d, 0.45)
+
+
+static func _coins() -> PackedFloat32Array:
+	var d := _buf(0.8)
+	for note in [[0.0, 1568.0], [0.09, 2093.0], [0.18, 2637.0]]:
+		var s := int(float(note[0]) * RATE)
+		var f: float = note[1]
+		for i in int(0.6 * RATE):
+			var t := float(i) / RATE
+			if s + i < d.size():
+				d[s + i] += sin(TAU * f * t) * exp(-t * 9.0) * minf(t * 500.0, 1.0)
+	return _normalize(d, 0.45)
+
+
+static func _ignite(rng: RandomNumberGenerator) -> PackedFloat32Array:
+	var d := _buf(0.9)
+	for i in d.size():
+		var t := float(i) / RATE
+		var crackle := rng.randf_range(-1.0, 1.0) if rng.randf() < 0.3 else 0.0
+		d[i] = (rng.randf_range(-1.0, 1.0) * 0.6 + crackle * 0.5) * minf(t * 60.0, 1.0) * exp(-t * 3.5)
+	return _normalize(d, 0.6)
+
+
+static func _hiss(rng: RandomNumberGenerator) -> PackedFloat32Array:
+	var d := _buf(2.2)
+	var lp := 0.0
+	for i in d.size():
+		lp += (rng.randf_range(-1.0, 1.0) - lp) * 0.45
+		var crackle := rng.randf_range(-1.0, 1.0) * 0.8 if rng.randf() < 0.004 else 0.0
+		d[i] = lp * 0.5 + crackle
+	return _normalize(_loopify(d, 0.2), 0.3)
+
+
+static func _splash(rng: RandomNumberGenerator) -> PackedFloat32Array:
+	var d := _buf(1.1)
+	var lp := 0.0
+	for i in d.size():
+		var t := float(i) / RATE
+		lp += (rng.randf_range(-1.0, 1.0) - lp) * 0.2
+		d[i] = lp * minf(t * 40.0, 1.0) * exp(-t * 4.0)
+	var b := _bubbles(rng, 1.1, 7, 0.5)
+	for i in d.size():
+		d[i] += b[i] * 0.5
+	return _normalize(d, 0.6)
+
+
+static func _warn() -> PackedFloat32Array:
+	var d := _buf(0.6)
+	for s0 in [0.0, 0.22]:
+		var s := int(float(s0) * RATE)
+		for i in int(0.13 * RATE):
+			var t := float(i) / RATE
+			d[s + i] += signf(sin(TAU * 880.0 * t)) * 0.3 * minf(t * 200.0, 1.0) * minf((0.13 - t) * 200.0, 1.0)
+	return _normalize(d, 0.35)
+
+
+static func _death(rng: RandomNumberGenerator) -> PackedFloat32Array:
+	var d := _buf(3.0)
+	var ph := 0.0
+	var lp := 0.0
+	for i in d.size():
+		var t := float(i) / RATE
+		ph += TAU * lerpf(110.0, 36.0, t / 3.0) / RATE
+		lp += (rng.randf_range(-1.0, 1.0) - lp) * 0.03
+		d[i] = (sin(ph) * 0.6 + sin(ph * 1.5) * 0.25 + lp * 1.5) * minf(t * 4.0, 1.0) * exp(-t * 0.6)
+	return _normalize(d, 0.75)
+
+
+static func _creak(rng: RandomNumberGenerator) -> PackedFloat32Array:
+	var d := _buf(1.4)
+	var ph := 0.0
+	for i in d.size():
+		var t := float(i) / RATE
+		var f := 180.0 + sin(t * 3.0) * 40.0 + rng.randf_range(-10.0, 10.0)
+		ph += TAU * f / RATE
+		var grain := 1.0 if fmod(t * 60.0, 1.0) < 0.3 else 0.3
+		d[i] = sin(ph) * grain * sin(PI * t / 1.4) * 0.6
+	return _normalize(d, 0.35)
+
+
+static func _drone(rng: RandomNumberGenerator) -> PackedFloat32Array:
+	# Tension bed while the shark circles you.
+	var length := 4.0
+	var d := _buf(length + 0.4)
+	var lp := 0.0
+	for i in d.size():
+		var t := float(i) / RATE
+		lp += (rng.randf_range(-1.0, 1.0) - lp) * 0.01
+		var tone := sin(TAU * 73.4 * t) * 0.35 + sin(TAU * 77.8 * t) * 0.3 + sin(TAU * 146.8 * t) * 0.08 * (0.5 + 0.5 * sin(TAU * t / length))
+		d[i] = tone + lp * 2.0
+	return _normalize(_loopify(d, 0.4), 0.5)

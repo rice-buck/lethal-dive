@@ -1,0 +1,9 @@
+# Godot 4 generated files
+.godot/
+*.uid
+*.import
+export_presets.cfg
+.DS_Store
+Thumbs.db
+# scratch test probes
+tests/tmp/
