@@ -344,6 +344,7 @@ func show_zone(zone_name: String) -> void:
 func hit_flash() -> void:
 	if world != null and world.fx != null:
 		world.fx.hurt = 1.0
+	ScreenFilter.kick(1.0)
 
 
 func flash_scan(count: int, total: int) -> void:

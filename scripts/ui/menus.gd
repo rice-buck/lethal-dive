@@ -49,6 +49,7 @@ func setup(main_node) -> void:
 	_button(v, "Sandbox Mode", func() -> void: main.start_game(true))
 	_small(v, "Sandbox: god mode + inspector on, unlimited flares, $9999.\nThe dev panel ( ` or F1 ) works in both modes.")
 	_button(v, "Controls", func() -> void: show_controls(show_main))
+	_filter_button(v)
 	_button(v, "Quit", func() -> void: get_tree().quit())
 
 	_pause_panel = _panel()
@@ -57,6 +58,7 @@ func setup(main_node) -> void:
 	_spacer(pv)
 	_button(pv, "Resume", func() -> void: main.resume())
 	_button(pv, "Controls", func() -> void: show_controls(show_pause))
+	_filter_button(pv)
 	_button(pv, "Quit to Main Menu", func() -> void: main.quit_to_menu())
 
 	_controls_panel = _panel()
@@ -77,6 +79,25 @@ func setup(main_node) -> void:
 	_button(ov, "Main Menu", func() -> void: show_main())
 
 	hide_all()
+
+
+var _filter_buttons: Array = []
+
+
+## "Screen filter: ON/OFF" (the retro posterized CRT look). Saved between sessions.
+func _filter_button(parent: Node) -> void:
+	ScreenFilter.load_settings()
+	_button(parent, "", func() -> void:
+		ScreenFilter.set_enabled(not ScreenFilter.enabled)
+		_sync_filter_buttons())
+	var b: Button = parent.get_child(parent.get_child_count() - 1)
+	_filter_buttons.append(b)
+	_sync_filter_buttons()
+
+
+func _sync_filter_buttons() -> void:
+	for b in _filter_buttons:
+		(b as Button).text = "Retro screen filter: %s" % ("ON" if ScreenFilter.enabled else "OFF")
 
 
 func _panel() -> Control:

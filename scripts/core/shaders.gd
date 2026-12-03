@@ -578,6 +578,98 @@ void fragment() {
 """)
 
 
+## Full-screen "Lethal Company" look: the 3D image is rendered down to a low virtual resolution,
+## inked (dark outlines from luminance edges), posterized to a few colour levels with ordered
+## (Bayer) dithering, then run through a worn CRT / VHS tape: per-line tracking jitter, an
+## occasional tracking band, chroma bleed, scanlines, a faint RGB mask, grain, a rolling
+## brightness bar, slight barrel curvature and vignette. HUD and menus sit above it and stay crisp.
+static func screen_retro() -> ShaderMaterial:
+	return _mat("screen_retro", """
+shader_type canvas_item;
+uniform sampler2D screen_tex : hint_screen_texture, filter_linear_mipmap;
+uniform float v_res = 400.0;          // virtual vertical resolution
+uniform float levels = 9.0;           // colour steps per channel
+uniform float dither = 0.75;
+uniform float outline = 0.4;
+uniform float scanlines = 0.32;
+uniform float mask = 0.07;
+uniform float chroma = 1.2;           // in low-res pixels
+uniform float jitter = 0.35;
+uniform float grain = 0.035;
+uniform float curvature = 0.035;
+uniform float vignette = 0.38;
+uniform float glitch = 0.0;           // 0..1 extra tape damage (damage, low air)
+
+float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+
+float bayer4(vec2 p) {
+	ivec2 i = ivec2(mod(p, 4.0));
+	int idx = i.x + i.y * 4;
+	float m[16] = float[16](0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0, 3.0, 11.0, 1.0, 9.0, 15.0, 7.0, 13.0, 5.0);
+	return m[idx] / 16.0 - 0.5;
+}
+
+vec3 grab(vec2 uv, float lod) {
+	return textureLod(screen_tex, clamp(uv, vec2(0.001), vec2(0.999)), lod).rgb;
+}
+
+float luma(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }
+
+void fragment() {
+	vec2 screen = 1.0 / SCREEN_PIXEL_SIZE;
+	vec2 uv = SCREEN_UV;
+	// Barrel curvature.
+	vec2 cc = uv - 0.5;
+	uv = 0.5 + cc * (1.0 + curvature * dot(cc, cc) * 4.0) / (1.0 + curvature);
+	vec2 px = vec2(floor(v_res * screen.x / screen.y), v_res);
+	float row = floor(uv.y * px.y);
+	// VHS: every line wobbles a little; a tracking band drifts down the picture now and then.
+	float t = TIME;
+	float wob = (hash(vec2(row, floor(t * 24.0))) - 0.5) * 0.0016 * jitter;
+	wob += sin(row * 0.07 + t * 2.3) * 0.0006 * jitter;
+	float band_y = fract(t * 0.045);
+	float band = smoothstep(0.035, 0.0, abs(uv.y - band_y)) * (0.35 + glitch);
+	wob += (hash(vec2(row, t)) - 0.5) * 0.012 * band;
+	wob += (hash(vec2(row * 0.5, floor(t * 12.0))) - 0.5) * 0.02 * glitch * step(0.82, hash(vec2(floor(t * 6.0), floor(row / 9.0))));
+	uv.x += wob;
+	// Low-res grid (box-filtered by the mip level so it doesn't shimmer).
+	vec2 cell = floor(uv * px);
+	vec2 q = (cell + 0.5) / px;
+	float lod = max(log2(screen.y / v_res), 0.0);
+	vec2 d1 = vec2(1.0 / px.x, 0.0);
+	vec3 c = grab(q, lod);
+	float ca = chroma * (0.6 + length(cc) * 1.4);
+	c.r = grab(q + d1 * ca, lod).r;
+	c.b = grab(q - d1 * ca, lod).b;
+	// Ink: darken strong luminance edges on the low-res grid.
+	float l = luma(c);
+	float lx = luma(grab(q + d1, lod)) - luma(grab(q - d1, lod));
+	float ly = luma(grab(q + vec2(0.0, 1.0 / px.y), lod)) - luma(grab(q - vec2(0.0, 1.0 / px.y), lod));
+	float edge = smoothstep(0.08, 0.3, length(vec2(lx, ly)));
+	c *= 1.0 - edge * outline;
+	// Slight grade: a touch more contrast, a little less saturation.
+	c = mix(vec3(luma(c)), c, 0.88);
+	c = (c - 0.5) * 1.08 + 0.5;
+	// Posterize with ordered dither (done in a gamma-ish space so the darks keep some steps).
+	vec3 g = sqrt(max(c, vec3(0.0)));
+	g = floor(g * levels + 0.5 + bayer4(cell) * dither) / levels;
+	c = g * g;
+	// CRT: scanline per low-res row, a faint aperture mask, tape grain, rolling bar.
+	float sl = fract(uv.y * px.y);
+	c *= 1.0 - scanlines * (1.0 - smoothstep(0.0, 0.45, sl) * smoothstep(1.0, 0.55, sl));
+	float m3 = mod(FRAGCOORD.x, 3.0);
+	vec3 rgbm = vec3(m3 < 1.0 ? 1.0 : 1.0 - mask, (m3 >= 1.0 && m3 < 2.0) ? 1.0 : 1.0 - mask, m3 >= 2.0 ? 1.0 : 1.0 - mask);
+	c *= rgbm * (1.0 + mask * 0.5);
+	c += (hash(cell + fract(t * 37.0)) - 0.5) * grain * (1.0 + band * 4.0 + glitch * 2.0);
+	c *= 1.0 + 0.04 * smoothstep(0.08, 0.0, abs(fract(uv.y - t * 0.11) - 0.5));
+	c += band * 0.05;
+	// Vignette.
+	c *= 1.0 - vignette * smoothstep(0.25, 0.75, length(cc) * 1.1);
+	COLOR = vec4(max(c, vec3(0.0)), 1.0);
+}
+""")
+
+
 static func screen_underwater() -> ShaderMaterial:
 	return _mat("screen_uw", """
 shader_type canvas_item;

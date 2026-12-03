@@ -5,11 +5,14 @@ var world: World = null
 var hud: Hud = null
 var dev_panel: DevPanel = null
 var menus: Menus
+var screen_filter: ScreenFilter
 var paused := false
 
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	screen_filter = ScreenFilter.new()
+	add_child(screen_filter)
 	menus = Menus.new()
 	add_child(menus)
 	menus.setup(self)

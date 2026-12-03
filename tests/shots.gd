@@ -167,6 +167,11 @@ func _ready() -> void:
 		get_tree().quit()
 		return
 
+	if set_name == "filter":
+		await _filter_shots()
+		get_tree().quit()
+		return
+
 	if set_name == "wreck":
 		await _wreck_shots()
 		get_tree().quit()
@@ -485,3 +490,40 @@ func _wreck_shots() -> void:
 	term._on_submit("sites")
 	await wait(1.0)
 	await shot("79_terminal_sites")
+
+
+func _filter_pair(name: String) -> void:
+	ScreenFilter.set_enabled(true)
+	await frames(6)
+	await shot(name + "_filter")
+	ScreenFilter.set_enabled(false)
+	await frames(4)
+	await shot(name + "_plain")
+	ScreenFilter.set_enabled(true)
+
+
+func _filter_shots() -> void:
+	main.hud.visible = true
+	# Boat deck.
+	var bz := w.bell.global_position
+	look(bz + Vector3(-3.0, 0.0, -6.0), bz + Vector3(0, 0.5, 0))
+	await frames(20)
+	await _filter_pair("95_deck")
+	# Reef.
+	Dev.fast_bell = true
+	w.dev_teleport("bell")
+	await frames(2)
+	w.bell._lever_use(w.player)
+	while w.bell.bell_state != DivingBell.BellState.BOTTOM:
+		await frames(4)
+	await frames(10)
+	var r := w.location as ReefSite
+	var sp: Vector3 = r.dev_zones()["Coral Maze"]
+	look(sp - Vector3(0, 1.55, 0), sp + Vector3(6, -2.0, -8.0))
+	await frames(16)
+	await _filter_pair("96_reef")
+	if OS.get_environment("SHOT_QUICK") == "":
+		w.player.rig.force_watch = true
+		await frames(20)
+		await _filter_pair("97_watch")
+		w.player.rig.force_watch = false

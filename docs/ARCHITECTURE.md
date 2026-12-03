@@ -28,6 +28,10 @@ props), `WreckSite` (silt plain dug out under the hull, debris field, room-weigh
 can't leave; perception = ray LOS + FOV + hearing), `DiverSpear`, `Shaders.rust()`, and site routing
 (`GameState.next_site`, terminal ROUTE, `Balance.SITES`).
 
+Screen filter: `ScreenFilter` (ui/screen_filter.gd, CanvasLayer 2 created by main.gd: BackBufferCopy +
+full-screen `Shaders.screen_retro()`; above the 3D view and underwater overlay, below HUD/menus). Settings in
+user://settings.cfg.
+
 The project is built almost entirely in code: `scenes/main.tscn` only attaches `scripts/core/main.gd`.
 Every node (boat, bell, terrain, UI) is constructed by scripts with the `Geo` helpers.
 That keeps everything reviewable as text and lets graybox shapes be swapped for real models later

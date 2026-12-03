@@ -66,6 +66,22 @@ func setup(w: World) -> void:
 	ns.value = Dev.noclip_speed
 	ns.value_changed.connect(_on_noclip_speed)
 	v.add_child(ns)
+	var fc := CheckButton.new()
+	fc.text = "Retro screen filter (posterize + CRT/VHS)"
+	fc.add_theme_font_size_override("font_size", 14)
+	fc.button_pressed = ScreenFilter.enabled
+	fc.toggled.connect(func(on: bool) -> void: ScreenFilter.set_enabled(on))
+	v.add_child(fc)
+	var fl := _small(v, "Filter resolution: %d lines" % int(ScreenFilter.v_res))
+	var fs := HSlider.new()
+	fs.min_value = 240
+	fs.max_value = 720
+	fs.step = 40
+	fs.value = ScreenFilter.v_res
+	fs.value_changed.connect(func(val: float) -> void:
+		ScreenFilter.set_resolution(val)
+		fl.text = "Filter resolution: %d lines" % int(val))
+	v.add_child(fs)
 	_time_label = _small(v, "")
 	var ts := HSlider.new()
 	ts.min_value = 0.1

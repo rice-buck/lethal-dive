@@ -66,6 +66,12 @@ when you're right next to something to see its name and value. Quota, dives, wal
 big retro screen in the **wheelhouse**; the bell has its own little screen for its air and load. The
 **ship terminal** is a typed command line (HELP, STATUS, STORE, BUY, SITES, ROUTE, BESTIARY, EXIT).
 
+**Retro screen filter:** the game is drawn through a Lethal Company-style filter: low resolution,
+dark ink outlines, posterized colours with dithering, then a worn CRT / VHS tape (scanlines, wobbling
+lines, a tracking band drifting down, colour bleed, grain, vignette). Getting hit glitches the tape.
+Text and menus stay sharp. Turn it on/off from the main menu or the pause menu (remembered between
+sessions); the dev panel also has a resolution slider (240–720 lines, default 400).
+
 ## The shop (Phase 5)
 
 Use the **ship terminal** in the wheelhouse and type `STORE` to see the catalogue, then
