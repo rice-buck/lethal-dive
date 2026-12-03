@@ -52,7 +52,7 @@ func setup(w: World) -> void:
 	_check(v, "God mode — no O2 / damage  (F2)", "god_mode")
 	_check(v, "Noclip fly  (F3)", "noclip")
 	_check(v, "Infinite bell air", "infinite_bell_air")
-	_check(v, "Fast bell", "fast_bell")
+	_check(v, "Fast bell + fast drone", "fast_bell")
 	_check(v, "Fullbright (no fog / dark)", "fullbright")
 	_check(v, "Inspector readout", "inspector")
 	_check(v, "Show all scrap markers", "show_markers")
@@ -102,6 +102,11 @@ func setup(w: World) -> void:
 	_btn(gm, "Spawn shark here", func() -> void: world.dev_spawn_shark())
 	_btn(gm, "Shark: charge me", func() -> void: world.dev_shark_charge())
 	_btn(gm, "Remove monsters", func() -> void: world.dev_remove_monsters())
+
+	_title(v, "Shop / drone")
+	var gd := _grid(v)
+	_btn(gd, "Drone: all gear (free)", func() -> void: world.delivery.order(["flippers", "tank_95", "headlamp_pro", "spear_gun", "spear_bundle", "flare", "flare"]))
+	_btn(gd, "Wear flippers+tank+lamp", _wear_all)
 
 	_title(v, "Items")
 	_item_select = OptionButton.new()
@@ -306,3 +311,12 @@ func set_open(o: bool) -> void:
 		GameState.push_ui()
 	else:
 		GameState.pop_ui()
+
+
+func _wear_all() -> void:
+	for id in ["flippers", "tank_95", "headlamp_pro"]:
+		var g := ItemDB.create_item(id, GameState.rng)
+		if world.player.give_item(g):
+			world.player.equip(g as Gear)
+		else:
+			g.queue_free()

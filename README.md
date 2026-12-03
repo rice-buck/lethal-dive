@@ -1,4 +1,4 @@
-# Lethal Dive — prototype (Phases 0–4c)
+# Lethal Dive — prototype (Phases 0–5)
 
 Lethal Company, but underwater. Dive from your boat in a diving bell, scavenge scrap off the seafloor,
 cram it into the bell, get back before the bell's air runs out, and sell at the shore to hit quota.
@@ -33,6 +33,8 @@ and copy the red error lines into the chat. That's all I need to fix it.
 | **Dive watch** (depth, air left) | **Hold V** |
 | **Scanner tablet** (radar: where scrap is) | **Hold Q** |
 | Show name + value of scrap right next to you | Right click |
+| Headlamp on/off (once you wear one) | F |
+| Put on gear / fire spear gun / load spears / light flare | Left click |
 | Inventory slots | 1–4 / mouse wheel |
 | Pause | Esc |
 | **Dev panel** | **` (backtick)** or F1 |
@@ -63,6 +65,38 @@ forearm (hold Q): a sweep radar that pings and lights up a blip for each piece o
 when you're right next to something to see its name and value. Quota, dives, wallet and cargo are on the
 big retro screen in the **wheelhouse**; the bell has its own little screen for its air and load. The
 **ship terminal** is a typed command line (HELP, STATUS, STORE, BUY, SITES, BESTIARY, EXIT).
+
+## The shop (Phase 5)
+
+Use the **ship terminal** in the wheelhouse and type `STORE` to see the catalogue, then
+`BUY <item> [qty]` (e.g. `BUY FLARES 2`, `BUY SPEAR GUN`, `BUY TANK-95`) and answer `Y` to pay.
+`DRONE` shows where your delivery is. A **drone** flies in from the horizon (~20 s), lowers a
+**supply crate** onto the landing pad on deck and leaves. Walk up to the crate and press **E** to open it.
+Orders made while the drone is out go on its next trip. Deliveries arrive even while you're diving.
+
+| Item | Price | What it does |
+|---|---|---|
+| Flares (x3) | $20 | red light that burns forever |
+| Flippers | $60 | +20% swim speed (long blue fins) |
+| Headlamp | $45 | white beam, 22 m, about 7 min of battery |
+| Pro Headlamp | $110 | wide bright beam with shadows, 40 m, 10 min battery |
+| Tank-75 | $140 | 7.5 min of air (starter tank is 5 min) |
+| Tank-95 | $260 | 9.5 min of air |
+| Spear gun | $180 | see below; comes with 6 spears |
+| Spears (x6) | $15 | refill for the spear gun's quiver |
+
+**Wearing gear:** hold flippers, a tank or a headlamp and **left-click** to put it on: it leaves your
+hands and stops using a slot. Putting on a second one of the same kind swaps them (the old one goes back
+into your hands). **Worn gear is kept when you die**; anything in your hands is lost as usual. Headlamp
+batteries recharge on the boat and inside the bell; the dive watch shows the battery (and your tank).
+
+**Spear gun:** left-click fires where you're looking. It reloads itself (about 2 s) from the quiver on its
+side: you can see how many spares are left on the model, and on your watch while holding it.
+- Hit **scrap**: the line reels it straight back into your hands.
+- Hit the **shark**: it's hurt and backs off. Three hits kill it.
+- Hit a **moray**: it hides in its den for about 25 s.
+- Hit **rock**: the spear sticks. Swim over and press E to pull it back out.
+- To load a **spear bundle**, hold it and left-click (the spear gun must be in your inventory).
 
 **Flares:** take them from the red crate on deck (6 to start). Left-click to light; they burn forever.
 Hold one for a red light, or drop it to mark your path or light up an area.

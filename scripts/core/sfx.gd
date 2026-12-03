@@ -6,7 +6,7 @@ extends RefCounted
 const RATE := 22050
 const ALL := ["amb_surface", "amb_under", "breath", "heartbeat", "sting", "bite", "bell_clank", "lever",
 	"winch", "pickup", "drop", "stow", "scan", "sell", "flare_ignite", "flare_loop", "splash", "warn",
-	"death", "step", "creak", "drone", "eel_hiss", "radar_ping", "watch_beep", "eel_lunge", "key_click", "crt_on"]
+	"death", "step", "creak", "drone", "eel_hiss", "radar_ping", "watch_beep", "eel_lunge", "key_click", "crt_on", "spear_fire", "spear_reload", "drone", "crate_open", "shark_hurt"]
 
 static var _cache: Dictionary = {}
 static var _lowpass_idx := -1
@@ -126,6 +126,16 @@ static func _generate(id: String) -> AudioStreamWAV:
 			return _wav(_key_click(rng), false)
 		"crt_on":
 			return _wav(_crt_on(rng), false)
+		"spear_fire":
+			return _wav(_spear_fire(rng), false)
+		"spear_reload":
+			return _wav(_spear_reload(rng), false)
+		"drone":
+			return _wav(_drone_loop(rng), true)
+		"crate_open":
+			return _wav(_crate_open(rng), false)
+		"shark_hurt":
+			return _wav(_shark_hurt(rng), false)
 	return _wav(PackedFloat32Array([0.0, 0.0]), false)
 
 
@@ -513,3 +523,75 @@ static func _crt_on(rng: RandomNumberGenerator) -> PackedFloat32Array:
 		var whine := sin(TAU * (9000.0 + 6000.0 * t) * t) * 0.05 * minf(t * 3.0, 1.0) * exp(-t * 2.0)
 		d[i] = thump + whine + rng.randf_range(-1.0, 1.0) * 0.08 * exp(-t * 10.0)
 	return _normalize(d, 0.45)
+
+
+
+static func _spear_fire(rng: RandomNumberGenerator) -> PackedFloat32Array:
+	# Band snap (thwack) + whoosh of the spear leaving.
+	var d := _buf(0.5)
+	var lp := 0.0
+	for i in d.size():
+		var t := float(i) / RATE
+		var w := rng.randf_range(-1.0, 1.0)
+		lp += (w - lp) * 0.2
+		var snap := (sin(TAU * 180.0 * t) * 0.8 + w * 0.5) * exp(-t * 40.0)
+		var whoosh := lp * 1.6 * minf(t * 30.0, 1.0) * exp(-t * 7.0)
+		d[i] = snap + whoosh
+	return _normalize(d, 0.75)
+
+
+static func _spear_reload(rng: RandomNumberGenerator) -> PackedFloat32Array:
+	# Two mechanical clicks and a rubber stretch.
+	var d := _buf(0.45)
+	for i in d.size():
+		var t := float(i) / RATE
+		var v := 0.0
+		for c in [0.0, 0.3]:
+			var tc := t - float(c)
+			if tc >= 0.0:
+				v += (rng.randf_range(-1.0, 1.0) * 0.6 + sin(TAU * 1500.0 * tc) * 0.5) * exp(-tc * 120.0)
+		v += sin(TAU * (90.0 + 200.0 * t) * t) * 0.25 * exp(-absf(t - 0.15) * 25.0)
+		d[i] = v
+	return _normalize(d, 0.5)
+
+
+static func _drone_loop(rng: RandomNumberGenerator) -> PackedFloat32Array:
+	# Four rotors buzzing, seamless 1 s loop.
+	var d := _buf(1.0)
+	var lp := 0.0
+	for i in d.size():
+		var t := float(i) / RATE
+		var v := 0.0
+		for f in [118.0, 124.0, 131.0, 137.0]:
+			v += (fposmod(t * float(f), 1.0) * 2.0 - 1.0) * 0.18
+		var w := rng.randf_range(-1.0, 1.0)
+		lp += (w - lp) * 0.05
+		d[i] = v + lp * 0.6
+	return _normalize(d, 0.45)
+
+
+static func _crate_open(rng: RandomNumberGenerator) -> PackedFloat32Array:
+	# Latches clack, lid creaks open.
+	var d := _buf(0.9)
+	for i in d.size():
+		var t := float(i) / RATE
+		var v := 0.0
+		for c in [0.0, 0.08]:
+			var tc := t - float(c)
+			if tc >= 0.0:
+				v += rng.randf_range(-1.0, 1.0) * exp(-tc * 80.0)
+		v += sin(TAU * (220.0 + 80.0 * sin(TAU * 7.0 * t)) * t) * 0.2 * smoothstep(0.15, 0.3, t) * exp(-(t - 0.15) * 4.0)
+		d[i] = v
+	return _normalize(d, 0.55)
+
+
+static func _shark_hurt(rng: RandomNumberGenerator) -> PackedFloat32Array:
+	# Thrash: churned water + low thump.
+	var d := _buf(1.0)
+	var lp := 0.0
+	for i in d.size():
+		var t := float(i) / RATE
+		var w := rng.randf_range(-1.0, 1.0)
+		lp += (w - lp) * 0.12
+		d[i] = lp * 2.0 * absf(sin(TAU * 6.0 * t)) * exp(-t * 2.5) + sin(TAU * 48.0 * t) * exp(-t * 9.0)
+	return _normalize(d, 0.7)

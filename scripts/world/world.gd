@@ -18,6 +18,7 @@ var player: Player
 var fx: UnderwaterFX
 var audio: AudioDirector
 
+var delivery: Delivery
 var _dying := false
 var _busy := false
 var _zone := ""
@@ -49,6 +50,10 @@ func setup(hud_ref: Hud) -> void:
 	player.build()
 	player.died.connect(_on_player_died)
 	_spawn_on_boat()
+
+	delivery = Delivery.new()
+	add_child(delivery)
+	delivery.setup(self)
 
 	fx = UnderwaterFX.new()
 	add_child(fx)
@@ -309,7 +314,7 @@ func flare_prompt(_p: Node = null) -> String:
 	if GameState.sandbox:
 		return "E: Take a flare  (sandbox: unlimited)"
 	if GameState.flare_stock <= 0:
-		return "Flare crate is empty (buy more in Phase 5)"
+		return "Flare crate is empty (order FLARES at the ship terminal)"
 	return "E: Take a flare  (%d left)" % GameState.flare_stock
 
 

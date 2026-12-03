@@ -23,6 +23,14 @@ static func _ensure() -> void:
 	_def("captains_hat",    "Captain's Hat",              25,  40,   1.0,  1, false, "hat",       Color(0.1, 0.13, 0.3),        Vector3(0.36, 0.2, 0.36), true, "fabric")
 	_def("treasure_chest",  "Treasure Chest",            250, 400, 120.0,  8, true,  "chest",     Color(0.45, 0.28, 0.12),      Vector3(0.8, 0.62, 0.56), true, "wood")
 	_def("flare",           "Flare",                       0,   0,   1.0,  1, false, "flare",     Color(0.85, 0.1, 0.08),       Vector3(0.1, 0.34, 0.1), false, "plastic")
+	# Equipment (Phase 5): not scrap, can't be sold. Left-click wearables to put them on.
+	_def("flippers",        "Flippers",                    0,   0,   3.0,  2, false, "flippers",  Color(0.08, 0.5, 0.7),        Vector3(0.36, 0.1, 0.62), false, "plastic")
+	_def("tank_75",         "Tank-75 (7.5 min)",           0,   0,   9.0,  3, false, "tank",      Color(0.95, 0.55, 0.1),       Vector3(0.24, 0.72, 0.24), false, "metal")
+	_def("tank_95",         "Tank-95 (9.5 min)",           0,   0,  11.0,  3, false, "tank",      Color(0.85, 0.12, 0.12),      Vector3(0.26, 0.8, 0.26), false, "metal")
+	_def("headlamp",        "Headlamp",                    0,   0,   0.5,  1, false, "headlamp",  Color(0.15, 0.15, 0.16),      Vector3(0.22, 0.12, 0.22), false, "plastic")
+	_def("headlamp_pro",    "Pro Headlamp",                0,   0,   0.8,  1, false, "headlamp",  Color(0.9, 0.6, 0.08),        Vector3(0.24, 0.14, 0.24), false, "plastic")
+	_def("spear_gun",       "Spear Gun",                   0,   0,   4.0,  2, false, "speargun",  Color(0.12, 0.13, 0.14),      Vector3(0.12, 0.22, 1.0), false, "metal")
+	_def("spear_bundle",    "Spear Bundle (6)",            0,   0,   2.0,  1, false, "spears",    Color(0.7, 0.72, 0.74),       Vector3(0.12, 0.12, 0.8), false, "metal")
 
 	# Spawn weights per map. Harder maps = more valuable pools (wreck/depths used from Phase 6/7).
 	_pools = {
@@ -80,9 +88,16 @@ static func create_item(id: String, rng: RandomNumberGenerator) -> Item:
 		def = get_def("rubber_duck")
 		id = "rubber_duck"
 	var it: Item
-	if id == "flare":
-		it = Flare.new()
-	else:
-		it = Item.new()
+	match id:
+		"flare":
+			it = Flare.new()
+		"flippers", "tank_75", "tank_95", "headlamp", "headlamp_pro":
+			it = Gear.new()
+		"spear_gun":
+			it = SpearGun.new()
+		"spear_bundle":
+			it = SpearBundle.new()
+		_:
+			it = Item.new()
 	it.setup(id, def, rng)
 	return it

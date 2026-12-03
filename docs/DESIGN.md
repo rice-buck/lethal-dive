@@ -33,9 +33,16 @@
 - HUD-less: air/depth on a wrist dive watch (hold V), scrap on a forearm radar tablet (hold Q; location only),
   right-click shows name + value of adjacent scrap. Stamina line for sprinting; red screen edges under 25 HP, no
   health bar. Run stats on the retro wheelhouse CRT and the bell's CRT; the terminal is a typed command line.
-- Flippers: **+20%** speed (Phase 5).
-- Headlamp / better headlamp (Phase 5) — needed for wreck and depths.
-- Spear gun: shoot items to reel them in; damages monsters (Phase 5).
+- Flippers: **+20%** speed — built.
+- Headlamp / pro headlamp — built (F toggles; battery recharges on the boat / in the bell). Needed for wreck and depths.
+- Spear gun — built: reels in scrap, 40 damage to the shark (100 HP, it retreats when hit), sends morays into hiding,
+  spears stuck in rock can be pulled back out. Spare spears shown on the model.
+- Gear is worn by left-clicking it; same-kind swaps; **worn gear survives death**, held items don't.
+
+## Shop (Phase 5 — built)
+- Typed terminal commands (Lethal Company style): STORE, BUY <item> [qty] + Y/N confirm, DRONE.
+- Paid on confirm. A drone delivers a crate to the pad (~6 s prep + ~14 s flight); later orders ride the next trip.
+- Prices in `Balance.STORE`.
 - **Buoyancy:** carried weight makes you sink and slows you. Heavy items are two-handed.
 - 4 inventory slots, scan with right click.
 

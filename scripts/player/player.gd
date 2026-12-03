@@ -25,7 +25,11 @@ var max_oxygen := Balance.TANK_SECONDS
 var oxygen := Balance.TANK_SECONDS
 var health := Balance.MAX_HEALTH
 var dead := false
-var speed_bonus := 0.0             # flippers (Phase 5)
+var speed_bonus := 0.0             # flippers
+## Worn equipment (Gear items, kept in the hidden stash). Kept when you die.
+var gear := {"flippers": null, "tank": null, "headlamp": null}
+var headlamp: SpotLight3D
+var lamp_on := false
 
 var slots: Array = []
 var selected := 0
@@ -90,6 +94,16 @@ func build() -> void:
 	stash.name = "Stash"
 	stash.visible = false
 	add_child(stash)
+
+	# Headlamp beam (only on when a headlamp is worn and switched on with F).
+	headlamp = SpotLight3D.new()
+	headlamp.name = "Headlamp"
+	headlamp.light_color = Color(0.95, 0.97, 1.0)
+	headlamp.spot_attenuation = 0.9
+	headlamp.spot_angle_attenuation = 1.6
+	headlamp.position = Vector3(0.0, 0.08, -0.05)
+	headlamp.visible = false
+	camera.add_child(headlamp)
 
 	bubbles = CPUParticles3D.new()
 	bubbles.amount = 14
@@ -207,6 +221,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		_use_selected()
 	elif event.is_action_pressed("scan"):
 		scan()
+	elif event.is_action_pressed("lamp"):
+		toggle_lamp()
 	elif event.is_action_pressed("slot_1"):
 		select_slot(0)
 	elif event.is_action_pressed("slot_2"):
@@ -256,6 +272,7 @@ func _physics_process(delta: float) -> void:
 		_move_foot(delta, input_dir)
 
 	_update_vitals(delta)
+	_update_lamp(delta)
 	_update_look_target()
 	_scan_cd = maxf(_scan_cd - delta, 0.0)
 
@@ -436,6 +453,9 @@ func _update_look_target() -> void:
 
 func get_prompt_text() -> String:
 	if _look_target == null or not is_instance_valid(_look_target):
+		var h := held_item()
+		if h != null and h.has_method("hold_hint"):
+			return str(h.call("hold_hint", self))
 		return ""
 	if _look_target is Item:
 		var it := _look_target as Item
@@ -461,6 +481,111 @@ func _try_interact() -> void:
 
 
 # ------------------------------------------------------------------ inventory
+
+## Put on a piece of gear from your hands. A piece of the same kind you were wearing goes to your hands.
+func equip(g: Gear) -> void:
+	var idx := slots.find(g)
+	if idx == -1:
+		return
+	var old: Gear = gear[g.kind]
+	slots[idx] = null
+	g.hide_from_hand()
+	gear[g.kind] = g
+	if old != null:
+		slots[idx] = old
+	_apply_gear(old)
+	_refresh_held()
+	inventory_changed.emit()
+	Sfx.play("stow", self, -6.0, 1.3)
+	var msg := "Put on the %s." % g.display_name
+	match g.kind:
+		"flippers":
+			msg += " You swim 20% faster."
+		"tank":
+			msg += " Your air now lasts %s." % Balance.fmt_time(max_oxygen)
+		"headlamp":
+			msg += " Press F to switch it on."
+	if old != null:
+		msg += " (Your old %s is in your hands.)" % old.display_name
+	GameState.toast(msg, 3.5)
+
+
+func _apply_gear(old: Gear = null) -> void:
+	speed_bonus = Balance.FLIPPERS_SPEED_BONUS if gear["flippers"] != null else 0.0
+	rig.set_pro_fins(gear["flippers"] != null)
+	var t: Gear = gear["tank"]
+	var new_max := t.tank_seconds if t != null else Balance.TANK_SECONDS
+	if not is_equal_approx(new_max, max_oxygen):
+		var old_max := max_oxygen
+		max_oxygen = new_max
+		oxygen = clampf(oxygen + (new_max - old_max), 0.0, max_oxygen)
+	var hl: Gear = gear["headlamp"]
+	if hl == null:
+		lamp_on = false
+	else:
+		headlamp.spot_range = float(hl.lamp[0])
+		headlamp.spot_angle = float(hl.lamp[1])
+		headlamp.light_energy = float(hl.lamp[2])
+		headlamp.shadow_enabled = bool(hl.lamp[4])
+	headlamp.visible = lamp_on
+	var _unused := old
+
+
+func toggle_lamp() -> void:
+	var hl: Gear = gear["headlamp"]
+	if hl == null:
+		GameState.toast("You're not wearing a headlamp (buy one at the ship terminal).", 2.5)
+		return
+	if not lamp_on and hl.charge <= 0.0:
+		Sfx.play("lever", self, -14.0, 2.0)
+		GameState.toast("Headlamp battery is flat. It recharges on the boat and in the bell.", 2.5)
+		return
+	lamp_on = not lamp_on
+	headlamp.visible = lamp_on
+	Sfx.play("lever", self, -12.0, 2.2)
+
+
+func _update_lamp(delta: float) -> void:
+	var hl: Gear = gear["headlamp"]
+	if hl == null:
+		return
+	var cap := float(hl.lamp[3])
+	var charging := in_air_pocket or (mode == Mode.FOOT and not head_under)
+	if lamp_on and not Dev.god_mode:
+		hl.charge = maxf(hl.charge - delta, 0.0)
+	if charging:
+		hl.charge = minf(hl.charge + Balance.HEADLAMP_RECHARGE * delta, cap)
+	var frac := hl.charge / cap
+	if lamp_on:
+		var e := float(hl.lamp[2])
+		if frac < 0.15:
+			# Dying battery: dim and flicker.
+			e *= lerpf(0.3, 1.0, frac / 0.15) * (0.6 + 0.4 * absf(sin(Time.get_ticks_msec() * 0.023)) if randf() < 0.3 else 1.0)
+		headlamp.light_energy = e
+		if hl.charge <= 0.0:
+			lamp_on = false
+			headlamp.visible = false
+			Sfx.play("lever", self, -14.0, 1.6)
+
+
+func lamp_charge_frac() -> float:
+	var hl: Gear = gear["headlamp"]
+	if hl == null:
+		return -1.0
+	return hl.charge / float(hl.lamp[3])
+
+
+## Use up an item in your hands (spear bundles).
+func consume_held(it: Item) -> void:
+	var idx := slots.find(it)
+	if idx == -1:
+		return
+	slots[idx] = null
+	it.hide_from_hand()
+	it.queue_free()
+	_refresh_held()
+	inventory_changed.emit()
+
 
 func held_item() -> Item:
 	return slots[selected] as Item

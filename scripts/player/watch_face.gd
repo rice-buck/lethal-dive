@@ -43,7 +43,16 @@ func _process(delta: float) -> void:
 	elif low:
 		_status.text = "!! LOW AIR !!"
 	else:
-		_status.text = "DIVE  %s" % ("%02d:%02d" % [int(_t) / 60 % 60, int(_t) % 60])
+		# Cycle through what's worth knowing: tank size, headlamp battery, spears.
+		var info: Array = ["TANK %s" % Balance.fmt_time(player.max_oxygen)]
+		var lf := player.lamp_charge_frac()
+		if lf >= 0.0:
+			info.append(("LAMP LOW %d%%" if lf < 0.15 else "LAMP %d%%") % int(lf * 100.0))
+		var h := player.held_item()
+		if h is SpearGun:
+			var g := h as SpearGun
+			info.append("SPEARS %d+%d" % [1 if g.loaded else 0, g.spare])
+		_status.text = str(info[int(_t / 2.5) % info.size()])
 	queue_redraw()
 
 

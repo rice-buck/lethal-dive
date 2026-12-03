@@ -1,20 +1,11 @@
 class_name TerminalUI
 extends Control
 ## The ship terminal: a full-screen green-phosphor command line, Lethal Company style. You type
-## commands (HELP, STATUS, STORE, BUY <item>, SITES, BESTIARY [name], CLEAR, EXIT).
-## The store lists Phase 5 gear; ordering opens with drone deliveries in Phase 5.
+## commands (HELP, STATUS, STORE, BUY <item> [qty], SITES, BESTIARY [name], CLEAR, EXIT).
+## Orders are paid on confirmation (Y/N) and delivered by drone to the pad on deck (see Delivery).
 
 signal closed
 
-const STORE := [
-	["FLARES", "x3 red flares, burn forever", 20],
-	["FLIPPERS", "+20% swim speed", 60],
-	["HEADLAMP", "white beam, 25 m", 45],
-	["PRO HEADLAMP", "wide bright beam, 45 m", 110],
-	["TANK-75", "7.5 min tank", 140],
-	["TANK-95", "9.5 min tank", 260],
-	["SPEAR GUN", "3 spears, slow reload", 180],
-]
 
 var world: World
 var _out: Label
@@ -23,6 +14,7 @@ var _queue := ""          # text still being "typed" onto the screen
 var _type_t := 0.0
 var _scroll: ScrollContainer
 var _overlay_mat: ShaderMaterial
+var _pending: Array = []   # [store row, qty] waiting for Y/N
 
 
 func setup(w: World) -> void:
@@ -149,32 +141,26 @@ func _on_submit(raw: String) -> void:
 	var parts := cmd.split(" ", false)
 	var head := parts[0]
 	var rest := " ".join(parts.slice(1))
+	if not _pending.is_empty():
+		_confirm(head)
+		return
 	match head:
 		"HELP", "?":
-			_print("COMMANDS\n  STATUS          quota, dives, wallet, cargo\n  STORE           equipment for sale\n  BUY <ITEM>      order equipment by drone\n  SITES           dive sites\n  BESTIARY [NAME] what's down there\n  CLEAR           clear the screen\n  EXIT            log off (or Esc)\n")
+			_print("COMMANDS\n  STATUS          quota, dives, wallet, cargo\n  STORE           equipment for sale\n  BUY <ITEM> [N]  order by drone, e.g. BUY FLARES 2\n  DRONE           delivery status\n  SITES           dive sites\n  BESTIARY [NAME] what's down there\n  CLEAR           clear the screen\n  EXIT            log off (or Esc)\n")
 		"STATUS":
 			_print(_status_text())
 		"STORE":
 			var t := "EQUIPMENT CATALOGUE              WALLET $%d\n" % GameState.money
-			for it in STORE:
+			for it in Balance.STORE:
 				var row: Array = it
-				t += "  %-13s $%-5d %s\n" % [row[0], row[2], row[1]]
-			t += "\n** DRONE BAY OFFLINE - DELIVERIES START IN PHASE 5 **\n"
+				t += "  %-13s $%-5d %s\n" % [row[1], row[2], row[4]]
+			t += "\nType BUY <ITEM> [QTY]. Delivered by drone to the pad on deck.\n"
 			_print(t)
 		"BUY", "ORDER":
-			if rest.is_empty():
-				_print("BUY WHAT? Try STORE.\n")
-			else:
-				var found := ""
-				for it in STORE:
-					var row2: Array = it
-					if str(row2[0]).begins_with(rest):
-						found = row2[0]
-				if found.is_empty():
-					_print("NO SUCH ITEM: %s\n" % rest)
-				else:
-					Sfx.play("warn", self, -10.0)
-					_print("ORDER %s ... REJECTED\nDRONE BAY OFFLINE (Phase 5). You were not charged.\n" % found)
+			_buy(rest)
+		"DRONE", "DELIVERY":
+			var d := world.delivery
+			_print("DRONE  %s\n%s" % [d.status_text(), ("QUEUED: %d item(s) for the next trip\n" % d.queue.size()) if not d.queue.is_empty() else ""])
 		"SITES", "MOONS", "NAV":
 			_print("DIVE SITES\n  CORAL REEF      shallow   low risk     FREE   %s\n  SHIPWRECK       medium    the diver     ----   LOCKED\n  THE DEPTHS      deep      dark         ----   LOCKED\n" % ("<- HERE" if world.location.is_dive_site else ""))
 		"BESTIARY":
@@ -186,6 +172,54 @@ func _on_submit(raw: String) -> void:
 		_:
 			Sfx.play("warn", self, -14.0)
 			_print("UNKNOWN COMMAND: %s   (type HELP)\n" % head)
+
+
+func _buy(rest: String) -> void:
+	if rest.is_empty():
+		_print("BUY WHAT? Try STORE.\n")
+		return
+	var words := rest.split(" ", false)
+	var qty := 1
+	if words.size() > 1 and words[-1].is_valid_int():
+		qty = clampi(int(words[-1]), 1, Balance.MAX_ORDER_QTY)
+		words.remove_at(words.size() - 1)
+	var want := " ".join(words).replace("-", "").replace(" ", "")
+	var found: Array = []
+	for it in Balance.STORE:
+		var row: Array = it
+		var key := str(row[1]).replace("-", "").replace(" ", "")
+		if key.begins_with(want) or (want.length() >= 4 and key.contains(want)):
+			found = row
+			break
+	if found.is_empty():
+		Sfx.play("warn", self, -14.0)
+		_print("NO SUCH ITEM: %s   (type STORE)\n" % rest)
+		return
+	var cost := int(found[2]) * qty
+	_pending = [found, qty]
+	_print("ORDER %dx %s FOR $%d?  WALLET $%d\nCONFIRM (Y) OR CANCEL (N)\n" % [qty, found[1], cost, GameState.money])
+
+
+func _confirm(answer: String) -> void:
+	var row: Array = _pending[0]
+	var qty: int = _pending[1]
+	_pending = []
+	if not (answer == "Y" or answer == "YES" or answer == "CONFIRM"):
+		_print("ORDER CANCELLED.\n")
+		return
+	var cost := int(row[2]) * qty
+	if GameState.money < cost:
+		Sfx.play("warn", self, -10.0)
+		_print("INSUFFICIENT FUNDS. NEED $%d, HAVE $%d.\n" % [cost, GameState.money])
+		return
+	GameState.money -= cost
+	GameState.stats_changed.emit()
+	var ids: Array = []
+	for i in qty:
+		ids.append_array(row[3])
+	world.delivery.order(ids)
+	Sfx.play("sell", self, -8.0, 0.8)
+	_print("ORDER CONFIRMED. $%d CHARGED, WALLET $%d.\nDRONE %s. Your crate lands on the pad on deck.\n" % [cost, GameState.money, world.delivery.status_text()])
 
 
 func _status_text() -> String:

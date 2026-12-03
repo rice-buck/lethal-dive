@@ -395,7 +395,7 @@ func _build_cabin() -> void:
 	_metal.cylinder(0.05, 0.05, 0.6, _xf(Vector3(0, DECK_Y + 0.3, -8.7)), Color(0.4, 0.4, 0.42), 6)
 	_paint.box(Vector3(0.55, 0.1, 0.5), _xf(Vector3(0, DECK_Y + 0.62, -8.7)), Color(0.45, 0.12, 0.1))
 	_paint.box(Vector3(0.55, 0.55, 0.08), _xf(Vector3(0, DECK_Y + 0.92, -8.45), Vector3(10, 0, 0)), Color(0.45, 0.12, 0.1))
-	# Terminal (shop in Phase 5): desk + CRT.
+	# Ship terminal (store + drone orders): desk + computer.
 	var tx := -CABIN_HALF_W + 0.5
 	_paint.box(Vector3(0.8, 1.0, 1.4), _xf(Vector3(tx, DECK_Y + 0.5, -7.5)), Color(0.3, 0.3, 0.32))
 	_build_terminal_computer(tx)
@@ -471,6 +471,11 @@ func _build_status_screen() -> void:
 	add_child(glow)
 
 
+## Where drone deliveries land (top of the pad on the deck).
+func pad_position() -> Vector3:
+	return to_global(Vector3(-2.2, DECK_Y + 0.02, -1.8))
+
+
 func _glass_mat() -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
 	m.vertex_color_use_as_albedo = true
@@ -481,7 +486,7 @@ func _glass_mat() -> StandardMaterial3D:
 
 
 func _build_deck_props() -> void:
-	# Drone landing pad (deliveries arrive in Phase 5).
+	# Drone landing pad (terminal orders are delivered here: see Delivery).
 	var pad := Vector3(-2.2, DECK_Y + 0.02, -1.8)
 	_paint.cylinder(1.5, 1.5, 0.02, _xf(pad), Color(0.2, 0.21, 0.23), 24)
 	_metal.torus(1.45, 0.04, _xf(pad + Vector3(0, 0.01, 0)), Color(0.95, 0.75, 0.1), 24, 4)

@@ -10,6 +10,10 @@ the player; held items show only their visual mesh on the hand while the RigidBo
 player, so nothing lags behind the camera), `Eel` (FABRIK chain anchored in a den), and a seed-driven
 reef layout (`ReefSite._raw` → height grid → terrain mesh/collision → surface-weighted flora scatter).
 
+Phase 5 added: `Gear` (wearable items; `Player.gear` + `equip()`), `SpearGun` / `Spear` (projectile with
+ray steps; morays answer `spear_test()`, monsters implement `on_speared()`), `SpearBundle`, `Delivery`
+(drone state machine owned by World) and `SupplyCrate`. Store data lives in `Balance.STORE`.
+
 Phase 4c added: `Retro` (shared look for in-world screens: SubViewport → `Shaders.crt_screen` quad),
 `WatchFace` and `RadarScreen` (player gadgets, only redraw while raised), `StatusScreen` (ship/bell/terminal
 CRTs), `TerminalUI` (typed command line), GPU fish schools (`FishSchool` + `Shaders.fish_school`: no per-fish

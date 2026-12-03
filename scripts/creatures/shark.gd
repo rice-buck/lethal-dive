@@ -10,7 +10,7 @@ extends CharacterBody3D
 ## Counter: tight spaces. It's too big for gaps under ~1.7 m (rock tunnels, caves, the bell).
 ## If it can't reach you for a few seconds it loses interest.
 
-enum S { PATROL, CIRCLE, CHASE, TELEGRAPH, CHARGE, RETREAT }
+enum S { PATROL, CIRCLE, CHASE, TELEGRAPH, CHARGE, RETREAT, DEAD }
 
 const BODY_LEN := 3.4
 
@@ -92,6 +92,9 @@ var _lunge := false
 
 func _physics_process(delta: float) -> void:
 	if world == null or world.player == null:
+		return
+	if state == S.DEAD:
+		_sink(delta)
 		return
 	var p := world.player
 	_state_t += delta
@@ -237,6 +240,66 @@ func _enter(s: S) -> void:
 		S.PATROL:
 			_circle_time = 0.0
 			_pick_waypoint()
+
+
+## Hit by a spear (Phase 5): hurts, and it backs off. Three hits kill it.
+func on_speared(dmg: float, dir: Vector3) -> void:
+	if state == S.DEAD:
+		return
+	health -= dmg
+	velocity += dir * 4.0
+	Sfx.play_at("shark_hurt", world, global_position, 2.0)
+	_bleed()
+	if health <= 0.0:
+		state = S.DEAD
+		_state_t = 0.0
+		remove_from_group("monsters")
+		collision_layer = 0
+		GameState.toast("The shark is dead.", 3.0)
+		return
+	_enter(S.RETREAT)
+
+
+func _bleed() -> void:
+	var p := CPUParticles3D.new()
+	p.amount = 40
+	p.lifetime = 3.0
+	p.one_shot = true
+	p.explosiveness = 0.9
+	p.local_coords = false
+	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	p.emission_sphere_radius = 0.4
+	p.spread = 180.0
+	p.initial_velocity_max = 0.8
+	p.gravity = Vector3.ZERO
+	p.damping_min = 1.0
+	p.damping_max = 2.0
+	p.scale_amount_min = 2.0
+	p.scale_amount_max = 5.0
+	var m := QuadMesh.new()
+	m.size = Vector2(0.25, 0.25)
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.45, 0.0, 0.02, 0.45)
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	m.material = mat
+	p.mesh = m
+	world.add_child(p)
+	p.global_position = global_position
+	p.emitting = true
+	get_tree().create_timer(4.0).timeout.connect(p.queue_free)
+
+
+## Dead: rolls belly-up and sinks, then disappears.
+func _sink(delta: float) -> void:
+	_state_t += delta
+	velocity = velocity.lerp(Vector3(0, -0.7, 0), clampf(delta, 0.0, 1.0))
+	global_position += velocity * delta
+	rotation.z = lerpf(rotation.z, PI, clampf(delta * 0.8, 0.0, 1.0))
+	_mat.set_shader_parameter("amp", lerpf(0.12, 0.0, clampf(_state_t, 0.0, 1.0)))
+	if _state_t > 14.0:
+		queue_free()
 
 
 func force_charge() -> void:

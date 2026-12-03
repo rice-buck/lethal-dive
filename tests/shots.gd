@@ -64,6 +64,65 @@ func _ready() -> void:
 		get_tree().quit()
 		return
 
+	if set_name == "shop":
+		# Phase 5: drone bringing a crate, the crate on the pad, gear in hand, headlamp in the dark.
+		Dev.fast_bell = false
+		w.delivery.order(["spear_gun", "flippers", "headlamp_pro", "tank_95"])
+		w.delivery._t = Balance.DRONE_LAUNCH_DELAY
+		var pad := w.boat.pad_position()
+		look(pad + Vector3(4.5, 0.0, 6.0), pad + Vector3(0, 3.0, 0))
+		while w.delivery.state != Delivery.S.LANDING:
+			await frames(2)
+		await frames(4)
+		await shot("60_drone_landing")
+		while w.delivery.state == Delivery.S.LANDING:
+			await frames(2)
+		await frames(12)
+		look(pad + Vector3(2.2, 0.0, 2.6), pad + Vector3(0, 0.3, 0))
+		await frames(6)
+		main.hud.visible = true
+		await shot("61_crate_on_pad")
+		for c in w.boat.get_children():
+			if c is SupplyCrate:
+				(c as SupplyCrate).open()
+		await frames(30)
+		await shot("62_crate_opened")
+		main.hud.visible = false
+		for id in ["flippers", "tank_95", "headlamp_pro"]:
+			var g := ItemDB.create_item(id, GameState.rng)
+			w.player.give_item(g)
+			w.player.equip(g as Gear)
+		w.dev_give("spear_gun")
+		look(Vector3(0, Boat.DECK_Y, 6.0), Vector3(0, Boat.DECK_Y + 1.4, -6.0))
+		await frames(10)
+		await shot("63_spear_gun_held")
+		w.player.head.rotation.x = -1.3
+		w.player._pitch = -1.3
+		await frames(6)
+		await shot("64_pro_fins")
+		Dev.fast_bell = true
+		w.dev_teleport("bell")
+		await frames(2)
+		w.bell._lever_use(w.player)
+		while w.bell.bell_state != DivingBell.BellState.BOTTOM:
+			await frames(4)
+		var r := w.location as ReefSite
+		var dz: Vector3 = r.dev_zones()["The Drop-off"]
+		look(dz - Vector3(0, 1.55, 0) + Vector3(-6, -14, 0), dz + Vector3(-30, -24, 0))
+		w.player.toggle_lamp()
+		await frames(10)
+		await shot("65_headlamp_dropoff")
+		var duck := ItemDB.create_item("rubber_duck", GameState.rng)
+		w.location.items_root.add_child(duck)
+		duck.global_position = w.player.camera.global_position - w.player.camera.global_transform.basis.z * 9.0
+		duck.freeze = true
+		w.player.select_slot(0)
+		(w.player.held_item() as SpearGun).use_item(w.player)
+		await frames(3)
+		await shot("66_spear_shot")
+		get_tree().quit()
+		return
+
 	if set_name == "all" or set_name == "screens":
 		# Wheelhouse status CRT, the terminal computer, the terminal UI, the bell's little screen.
 		look(Vector3(0.3, Boat.DECK_Y, -6.0), Vector3(0, Boat.DECK_Y + 2.0, -10.0))

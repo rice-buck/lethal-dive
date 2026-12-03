@@ -35,6 +35,7 @@ var _anger := 0.0              # 0..1, provoked at 1
 var _away_t := 0.0
 var _peek_t := 0.0
 var _bit := false
+var _stun := 0.0               # speared: hides and won't come out
 var _t := 0.0
 var _rng := RandomNumberGenerator.new()
 
@@ -210,6 +211,7 @@ func _process(delta: float) -> void:
 	_t += delta
 	_state_t += delta
 	_cool = maxf(_cool - delta, 0.0)
+	_stun = maxf(_stun - delta, 0.0)
 	var valid := Dev.monsters and not p.dead and p.head_under and not p.in_air_pocket
 	var head := _chain[0] as Vector3
 	var mouth_out := den_mouth + den_dir * 0.7
@@ -226,9 +228,14 @@ func _process(delta: float) -> void:
 				gape = 0.2
 				if _peek_t < -2.5:
 					_peek_t = _rng.randf_range(4.0, 10.0)
-			if valid and dist < Balance.EEL_WATCH_RANGE:
+			if _stun > 0.0:
+				_head_target = den_mouth - den_dir * 0.6
+				_peek_t = maxf(_peek_t, 2.0)
+			elif valid and dist < Balance.EEL_WATCH_RANGE:
 				_enter(S.WATCH)
 		S.WATCH:
+			if _stun > 0.0:
+				_enter(S.HIDDEN)
 			var look := (target - mouth_out).normalized()
 			_head_target = mouth_out + look * 0.3 + Vector3(sin(_t * 2.1), sin(_t * 1.7) * 0.6, cos(_t * 1.3)) * 0.07
 			gape = 0.3 + 0.25 * maxf(sin(_t * 2.6), 0.0)     # morays "breathe" by opening the mouth
@@ -268,8 +275,8 @@ func _process(delta: float) -> void:
 			_head_target = mouth_out
 			if head.distance_to(mouth_out) < 0.25 or _state_t > 2.0:
 				_cool = Balance.EEL_COOLDOWN
-				_anger = 0.45   # stays twitchy
-				_enter(S.WATCH if (valid and dist < Balance.EEL_WATCH_RANGE) else S.HIDDEN)
+				_anger = 0.0 if _stun > 0.0 else 0.45   # stays twitchy (unless it was speared)
+				_enter(S.WATCH if (valid and dist < Balance.EEL_WATCH_RANGE and _stun <= 0.0) else S.HIDDEN)
 
 	head = head.move_toward(_head_target, head_speed * delta)
 	_chain[0] = head
@@ -372,6 +379,27 @@ func _update_visual(gape: float, delta: float) -> void:
 	else:
 		_head.global_position = h
 	_jaw.rotation.x = lerpf(_jaw.rotation.x, -0.75 * gape, clampf(delta * 14.0, 0.0, 1.0))
+
+
+## Spear support: morays have no physics body, so spears ask whether their path crosses the eel.
+func spear_test(a: Vector3, b: Vector3) -> bool:
+	if _out_len < 0.5:
+		return false   # tucked inside the rock
+	var pts: Array = [_chain[0]]
+	for i in range(2, CHAIN, 2):
+		pts.append(_chain[i])
+	for p in pts:
+		var c := Geometry3D.get_closest_point_to_segment(p, a, b)
+		if c.distance_to(p) < 0.3:
+			return true
+	return false
+
+
+func on_speared(_dmg: float, _dir: Vector3) -> void:
+	_stun = Balance.EEL_STUN_TIME
+	_anger = 0.0
+	Sfx.play_at("eel_hiss", world, den_mouth, 4.0, 0.7)
+	_enter(S.RETRACT)
 
 
 func threat_to(p: Player) -> float:

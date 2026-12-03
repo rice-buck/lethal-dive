@@ -150,11 +150,11 @@ func _ready() -> void:
 	var term := main.hud._modal as TerminalUI
 	check(term != null, "terminal opened")
 	if term != null:
-		for c in ["help", "status", "store", "buy flip", "sites", "bestiary moray", "nonsense"]:
+		for c in ["help", "status", "store", "buy flip", "n", "sites", "bestiary moray", "nonsense"]:
 			term._on_submit(c)
 			await wait(0.3)
 		var txt: String = term._out.text + term._queue
-		check(txt.contains("REJECTED") and txt.contains("GIANT MORAY") and txt.contains("UNKNOWN COMMAND"), "terminal commands answer")
+		check(txt.contains("CONFIRM") and txt.contains("CANCELLED") and txt.contains("GIANT MORAY") and txt.contains("UNKNOWN COMMAND"), "terminal commands answer")
 		term.closed.emit()
 		await wait(0.2)
 		check(not main.hud.has_modal(), "terminal closed")

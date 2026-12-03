@@ -154,6 +154,8 @@ func show_in_hand(holder: Node3D) -> void:
 	var biggest := maxf(size.x, maxf(size.y, size.z))
 	var fit := clampf((0.55 if two_handed else 0.24) / biggest, 0.35, 1.0)
 	_visual.transform = Transform3D(Basis.from_euler(Vector3(0.0, 0.5, 0.0)).scaled(Vector3.ONE * fit), Vector3.ZERO)
+	if has_method("hand_pose"):
+		_visual.transform = call("hand_pose")
 	_visual.visible = true
 	_mesh_inst.material_override = Item.material_for(_mat_kind, true)
 
@@ -395,6 +397,45 @@ func _build_visual(k: MeshKit, shape: String) -> void:
 				var a := float(i) * 1.3
 				k.cylinder(0.035, 0.035, 0.008, _x(Vector3(-0.3 + i * 0.13, -0.3, -0.33 - sin(a) * 0.04), Vector3(cos(a) * 30.0, 0, sin(a) * 20.0)), gold, 10)
 			_barnacles(k, 16, Vector3(0.4, 0.38, 0.28), -0.25)
+		"flippers":
+			for sx in [-1.0, 1.0]:
+				var fx := float(sx) * 0.09
+				k.box(Vector3(0.1, 0.07, 0.2), _x(Vector3(fx, 0.0, 0.18)), Color(0.08, 0.08, 0.09))          # foot pocket
+				k.slab([Vector2(-0.06, 0.0), Vector2(0.06, 0.0), Vector2(0.09, 0.42), Vector2(0.0, 0.46), Vector2(-0.09, 0.42)], 0.012,
+					_x(Vector3(fx, -0.02, 0.1), Vector3(-90, 0, 0)), c, c.darkened(0.35))
+				k.box(Vector3(0.012, 0.016, 0.36), _x(Vector3(fx - 0.055, -0.01, -0.08)), c.darkened(0.4))   # rails
+				k.box(Vector3(0.012, 0.016, 0.36), _x(Vector3(fx + 0.055, -0.01, -0.08)), c.darkened(0.4))
+		"tank":
+			var hh := size.y * 0.5
+			k.lathe([Vector2(0.0, -hh), Vector2(size.x * 0.46, -hh), Vector2(size.x * 0.5, -hh + 0.04), Vector2(size.x * 0.5, hh - 0.12),
+				Vector2(size.x * 0.38, hh - 0.05), Vector2(0.03, hh - 0.02)], 16, Transform3D.IDENTITY, c)
+			k.cylinder(size.x * 0.505, size.x * 0.505, 0.05, _x(Vector3(0, hh - 0.2, 0)), Color(0.95, 0.95, 0.92), 16, false)
+			k.cylinder(size.x * 0.505, size.x * 0.505, 0.03, _x(Vector3(0, -hh + 0.12, 0)), Color(0.1, 0.1, 0.1), 16, false)
+			k.cylinder(0.03, 0.03, 0.08, _x(Vector3(0, hh + 0.02, 0)), Color(0.6, 0.6, 0.62), 8)              # valve
+			k.cylinder(0.04, 0.04, 0.02, _x(Vector3(0.0, hh + 0.05, 0.0), Vector3(90, 0, 0)), Color(0.15, 0.15, 0.15), 10)
+		"headlamp":
+			k.torus(0.09, 0.012, _x(Vector3(0, -0.02, 0.02)), Color(0.12, 0.12, 0.13), 16, 5)                   # strap
+			k.box(Vector3(0.1, 0.07, 0.06), _x(Vector3(0, 0.0, -0.08)), c)                                       # housing
+			k.cylinder(0.03, 0.03, 0.012, _x(Vector3(0, 0.0, -0.115), Vector3(90, 0, 0)), Color(0.9, 0.95, 1.0), 12)   # lens
+			k.box(Vector3(0.02, 0.012, 0.01), _x(Vector3(0.03, 0.04, -0.08)), Color(0.9, 0.2, 0.1))             # switch
+		"speargun":
+			var ln := 0.95
+			k.rod(Vector3(0, 0.03, 0.42), Vector3(0, 0.03, -ln + 0.42), 0.018, 0.016, c, 8)                      # barrel
+			k.box(Vector3(0.04, 0.035, 0.3), _x(Vector3(0, 0.0, 0.3)), c.lightened(0.1))                       # stock
+			k.box(Vector3(0.035, 0.14, 0.05), _x(Vector3(0, -0.08, 0.3), Vector3(-15, 0, 0)), Color(0.2, 0.2, 0.2))   # grip
+			k.torus(0.03, 0.006, _x(Vector3(0, -0.04, 0.24), Vector3(0, 90, 0)), Color(0.3, 0.3, 0.3), 10, 4)  # trigger guard
+			k.box(Vector3(0.05, 0.04, 0.05), _x(Vector3(0, 0.03, -ln + 0.44)), Color(0.25, 0.25, 0.27))         # muzzle
+			for sx in [-1.0, 1.0]:
+				k.rod(Vector3(0.03 * float(sx), 0.03, -ln + 0.44), Vector3(0.02 * float(sx), 0.06, 0.05), 0.008, 0.008, Color(0.9, 0.35, 0.1), 5)   # bands
+			k.box(Vector3(0.03, 0.06, 0.18), _x(Vector3(0.04, 0.0, 0.12)), Color(0.18, 0.18, 0.2))             # quiver
+		"spears":
+			for i in 6:
+				var a := TAU * float(i) / 6.0
+				var o := Vector3(cos(a) * 0.025, sin(a) * 0.025, 0)
+				k.rod(o + Vector3(0, 0, 0.38), o + Vector3(0, 0, -0.32), 0.007, 0.007, c, 5)
+				k.cylinder(0.012, 0.0, 0.06, _x(o + Vector3(0, 0, -0.35), Vector3(-90, 0, 0)), Color(0.85, 0.85, 0.88), 6)
+			k.torus(0.04, 0.008, _x(Vector3(0, 0, 0.1), Vector3(90, 0, 0)), Color(0.9, 0.6, 0.1), 10, 4)
+			k.torus(0.04, 0.008, _x(Vector3(0, 0, -0.15), Vector3(90, 0, 0)), Color(0.9, 0.6, 0.1), 10, 4)
 		"flare":
 			k.cylinder(0.032, 0.032, 0.26, _x(Vector3(0, -0.02, 0)), c, 12)
 			k.cylinder(0.0325, 0.0325, 0.06, _x(Vector3(0, -0.04, 0)), Color(1.0, 0.82, 0.1), 12, false)

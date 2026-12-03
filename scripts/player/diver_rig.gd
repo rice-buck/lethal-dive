@@ -25,7 +25,8 @@ var _hold_r: Node3D
 var _hold_two: Node3D
 
 var body_pivot: Node3D
-var _hips: Array = []    # [thigh pivot, knee pivot] x2
+var _hips: Array = []    # [thigh pivot, knee pivot, ankle] x2
+var _fins: Array = []
 var _mat: StandardMaterial3D
 
 var _stroke := 0.0
@@ -213,6 +214,23 @@ func _view_forearm(parent: Node3D, elbow: Vector3, side: float) -> void:
 	_glove(hand, side)
 
 
+## Short yellow starter fins, or the long blue shop flippers.
+func _fin_mesh(pro: bool) -> ArrayMesh:
+	var fk := MeshKit.new()
+	fk.box(Vector3(0.1, 0.07, 0.2), Transform3D(Basis(), Vector3(0, 0.0, -0.04)), Color(0.1, 0.1, 0.1))   # boot
+	var col := Color(0.08, 0.5, 0.7) if pro else FIN
+	var edge := col.darkened(0.4)
+	var ln := 0.8 if pro else 0.56
+	fk.slab([Vector2(-0.07, 0.0), Vector2(0.07, 0.0), Vector2(0.15, ln - 0.06), Vector2(0.0, ln), Vector2(-0.15, ln - 0.06)], 0.015,
+		Transform3D(Basis(Vector3.RIGHT, -PI * 0.5), Vector3(0, -0.02, -0.1)), col, edge)
+	return fk.commit()
+
+
+func set_pro_fins(pro: bool) -> void:
+	for f in _fins:
+		(f as MeshInstance3D).mesh = _fin_mesh(pro)
+
+
 func _build_body() -> void:
 	# Pivot at the head: when swimming the body swings out behind you (out of view), like a real diver.
 	body_pivot = Node3D.new()
@@ -284,14 +302,11 @@ func _build_body() -> void:
 		var ankle := Node3D.new()
 		ankle.position = Vector3(0, -0.42, 0)
 		knee.add_child(ankle)
-		var fk := MeshKit.new()
-		fk.box(Vector3(0.1, 0.07, 0.2), Transform3D(Basis(), Vector3(0, 0.0, -0.04)), Color(0.1, 0.1, 0.1))   # boot
-		fk.slab([Vector2(-0.07, 0.0), Vector2(0.07, 0.0), Vector2(0.13, 0.5), Vector2(0.0, 0.56), Vector2(-0.13, 0.5)], 0.015,
-			Transform3D(Basis(Vector3.RIGHT, -PI * 0.5), Vector3(0, -0.02, -0.1)), FIN, Color(0.6, 0.45, 0.05))
 		var fm := MeshInstance3D.new()
-		fm.mesh = fk.commit()
+		fm.mesh = _fin_mesh(false)
 		fm.material_override = _mat
 		ankle.add_child(fm)
+		_fins.append(fm)
 		_hips.append([thigh, knee, ankle])
 
 
@@ -343,6 +358,10 @@ func _process(delta: float) -> void:
 	if two:
 		r_pose = [-0.2, -0.3, 0.3, 0.3]
 		l_pose = [-0.2, -0.3, 0.3, 0.3]
+	elif holding and it is SpearGun:
+		r_pose = [-0.08 + idle_bob * 0.5, -0.12, 0.12, 0.12]    # arm out, aiming
+		if swimming:
+			l_pose = stroke
 	elif holding:
 		r_pose = [-0.2 + idle_bob, -0.02, 0.6, 0.12]
 		if swimming:

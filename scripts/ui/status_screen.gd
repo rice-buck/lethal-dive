@@ -51,9 +51,9 @@ func _line(i: int, text: String, col: Color = Retro.PHOSPHOR) -> void:
 
 func _ship() -> void:
 	var blink := fmod(_t, 1.0) < 0.6
-	_line(0, "MARLOW SALVAGE CO.   QUOTA #%d" % (GameState.quotas_met + 1))
+	_line(0, "MARLOW SALVAGE - %s" % world.location.display_name.to_upper())
 	var due := GameState.is_quota_due()
-	_line(1, "QUOTA   $%-5d of $%d" % [GameState.sold_this_cycle, GameState.quota])
+	_line(1, "QUOTA #%d   $%d of $%d" % [GameState.quotas_met + 1, GameState.sold_this_cycle, GameState.quota])
 	_bar_frac = clampf(float(GameState.sold_this_cycle + world.boat.cargo_value()) / maxf(float(GameState.quota), 1.0), 0.0, 1.0)
 	_bar_col = Retro.PHOSPHOR if _bar_frac >= 1.0 else Retro.AMBER
 	_line(2, "")
@@ -63,7 +63,8 @@ func _ship() -> void:
 		_line(3, "DIVES   %d of %d used   %d left" % [GameState.dives_done, Balance.DIVES_PER_QUOTA, GameState.dives_left()])
 	var cargo_n := world.boat.get_cargo_items().size() + world.boat.get_loose_items().size()
 	_line(4, "CARGO   %d item%s   ~$%d" % [cargo_n, "" if cargo_n == 1 else "s", world.boat.cargo_value()])
-	_line(5, "WALLET  $%d      SITE  %s" % [GameState.money, world.location.display_name.to_upper()])
+	var drone := world.delivery.short_status() if world.delivery != null else "-"
+	_line(5, "WALLET  $%-6d DRONE %s" % [GameState.money, drone], Retro.AMBER if drone != "-" else Retro.PHOSPHOR)
 	var bell := world.bell
 	var feed := "BELL    ON DECK - READY"
 	match bell.bell_state:
@@ -85,7 +86,8 @@ func _term() -> void:
 	_line(0, "MARLOW TERMINAL v2.3")
 	_line(1, "LINK: BELL OK")
 	_line(2, "QUOTA $%d/$%d" % [GameState.sold_this_cycle, GameState.quota])
-	_line(3, "")
+	var dr := world.delivery.short_status() if world.delivery != null else "-"
+	_line(3, "DRONE %s" % dr if dr != "-" else "STORE ONLINE")
 	_line(4, "> _" if fmod(_t, 1.0) < 0.5 else ">")
 
 

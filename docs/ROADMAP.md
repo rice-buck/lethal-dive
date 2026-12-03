@@ -10,7 +10,7 @@ Each phase ends with something playable for feedback.
 | 3. Scrap & economy | Item set, reef scrap spawns, scanning, shore + merchant, quota (3 dives), game over, death penalty | ✅ built |
 | 4. Coral reef + shark | Designed reef, shark AI, visual overhaul (boat, bell, items, water, caustics, god rays), animation, synthesized audio | ✅ built |
 | 4b. Reef feedback | Coral maze rebuild (Spine removed), eels, harder shark (chase + lunge), visible diver body + swimming arms, held items locked to view, floating labels removed | ✅ built |
-| 5. Shop & equipment | Terminal store, drone delivery to the pad, tanks (7.5/9.5 min), flippers (+20%), headlamps, spear gun, flares for sale | next |
+| 5. Shop & equipment | Terminal store (BUY + confirm), drone delivery + supply crate on the pad, tanks (7.5/9.5 min), flippers (+20%), headlamps (F, battery), spear gun (reel scrap, hurt shark, scare morays), spears + flares for sale | ✅ built |
 | 6. Shipwreck + haunted diver | Wreck interior with rooms, diver AI (search, spear gun, confined to wreck) | |
 | 7. The depths + octopus | Dark open map, octopus camouflage/ambush/grab, light as the counter | |
 | 8. Travel & balance | Map selection at the helm with travel costs, quota scaling, full-run tuning | |
@@ -18,6 +18,13 @@ Each phase ends with something playable for feedback.
 | 10. Co-op (optional) | Networking, proximity voice | |
 
 | 4c. HUD & gear | Watch (V) + scanner tablet (Q), stamina, no health/air bars, retro ship/bell screens + typed terminal, moray redesign, GPU fish schools, treading-water arms | ✅ built |
+
+## Feedback wanted after Phase 5
+- Prices: too cheap / too expensive against the first quotas? (`Balance.STORE`)
+- Drone: ~20 s from order to crate. OK, or should it only arrive between dives like Lethal Company?
+- Worn gear survives death: keep that, or lose it like held items?
+- Spear gun: too strong against the shark (3 hits)? Is reeling scrap in fun or too easy?
+- Headlamp battery length (7 / 10 min).
 
 ## Feedback wanted after Phase 4c
 - Watch/tablet: easy to read? Radar range (45 m) and sweep speed OK?

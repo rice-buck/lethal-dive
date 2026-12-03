@@ -117,6 +117,37 @@ static func next_quota(current: int, rng: RandomNumberGenerator) -> int:
 	return int(roundf(grown / 5.0) * 5.0)
 
 
+# ------------------------------------------------------------------ Phase 5: shop & equipment
+# Store: id, terminal name, price, what's in the delivery crate, blurb.
+const STORE := [
+	["flares", "FLARES", 20, ["flare", "flare", "flare"], "x3 red flares, burn forever"],
+	["flippers", "FLIPPERS", 60, ["flippers"], "+20% swim speed"],
+	["headlamp", "HEADLAMP", 45, ["headlamp"], "white beam, 22 m, F to toggle"],
+	["headlamp_pro", "PRO HEADLAMP", 110, ["headlamp_pro"], "wide bright beam, 40 m, longer battery"],
+	["tank_75", "TANK-75", 140, ["tank_75"], "7.5 min tank"],
+	["tank_95", "TANK-95", 260, ["tank_95"], "9.5 min tank"],
+	["spear_gun", "SPEAR GUN", 180, ["spear_gun"], "reels in scrap, hurts monsters, 6 spears"],
+	["spears", "SPEARS", 15, ["spear_bundle"], "bundle of 6 spears"],
+]
+const DRONE_LAUNCH_DELAY := 6.0      # after ordering, before the drone takes off
+const DRONE_FLIGHT_TIME := 14.0      # horizon -> above the pad
+const MAX_ORDER_QTY := 8
+# Headlamps: [range m, cone half-angle deg, energy, battery seconds, shadows]
+const HEADLAMP := [22.0, 26.0, 3.2, 420.0, false]
+const HEADLAMP_PRO := [40.0, 36.0, 5.0, 600.0, true]
+const HEADLAMP_RECHARGE := 6.0        # battery-seconds regained per second on the boat / in the bell
+# Spear gun.
+const SPEAR_SPEED := 30.0
+const SPEAR_RANGE_TIME := 1.1        # seconds of flight before it loses power and sinks (~30 m)
+const SPEAR_RELOAD := 2.2
+const SPEAR_START_SPARE := 5         # + 1 loaded = 6
+const SPEAR_MAX_SPARE := 9
+const SPEAR_BUNDLE := 6
+const SPEAR_DAMAGE := 40.0           # shark has 100 HP: 3 hits
+const SPEAR_REEL_SPEED := 9.0        # m/s an item is pulled back at
+const EEL_STUN_TIME := 25.0          # a speared moray hides this long
+
+
 static func fmt_time(seconds: float) -> String:
 	var s := maxi(int(ceilf(seconds)), 0)
 	return "%d:%02d" % [floori(s / 60.0), s % 60]
