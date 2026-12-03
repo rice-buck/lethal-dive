@@ -76,8 +76,9 @@ func _build_shack(body: StaticBody3D) -> void:
 	Geo.box(body, Vector3(1.6, 0.08, 5.0), Vector3(7.3, 4.25, -9.25), Color(0.85, 0.25, 0.2), false, Vector3(0, 0, 18))   # awning
 	Geo.box(body, Vector3(0.6, 1.1, 4.0), Vector3(8.4, 2.05, -9.25), Color(0.45, 0.32, 0.2), true)                       # counter
 	Geo.box(body, Vector3(0.8, 0.06, 4.2), Vector3(8.4, 2.63, -9.25), Color(0.55, 0.4, 0.25))
-	Geo.label(self, "MARLOW'S SALVAGE", Vector3(7.5, 4.9, -9.25), 72, Color(1.0, 0.85, 0.4), Vector3(0, -90, 0), 0.012)
-	Geo.label(self, "we buy anything (mostly)", Vector3(7.5, 4.45, -9.25), 40, Color(0.95, 0.95, 0.9), Vector3(0, -90, 0), 0.01)
+	Geo.box(body, Vector3(0.08, 0.7, 3.4), Vector3(7.62, 4.9, -9.25), Color(0.3, 0.2, 0.12), false, Vector3(0, 0, -6))   # sign board
+	var sign_lbl := Geo.label(self, "MARLOW'S SALVAGE", Vector3(7.56, 4.9, -9.25), 64, Color(1.0, 0.85, 0.4), Vector3(0, -90, -6), 0.008)
+	sign_lbl.outline_size = 0
 	var lamp := OmniLight3D.new()
 	lamp.light_color = Color(1.0, 0.75, 0.4)
 	lamp.omni_range = 8.0

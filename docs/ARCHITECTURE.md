@@ -5,6 +5,11 @@ Phase 4 added: `MeshKit` (procedural meshes; every model is one draw call with v
 recording later), `AudioDirector`, `ReefFlora` (cached prototype meshes instanced through MultiMesh),
 and `creatures/` (Shark, FishSchool, AmbientLife).
 
+Phase 4b added: `DiverRig` (player/diver_rig.gd — view-model arms parented to the camera, body + legs on
+the player; held items show only their visual mesh on the hand while the RigidBody stays hidden in the
+player, so nothing lags behind the camera), `Eel` (FABRIK chain anchored in a den), and a seed-driven
+reef layout (`ReefSite._raw` → height grid → terrain mesh/collision → surface-weighted flora scatter).
+
 The project is built almost entirely in code: `scenes/main.tscn` only attaches `scripts/core/main.gd`.
 Every node (boat, bell, terrain, UI) is constructed by scripts with the `Geo` helpers.
 That keeps everything reviewable as text and lets graybox shapes be swapped for real models later
@@ -30,7 +35,7 @@ Main ──> Menus (main / pause / controls / game over)
 - Items are data-driven: `scripts/data/item_db.gd`. Visuals per `shape` in `scripts/items/item.gd`.
 - Anything pressable with E is an `Interactable` (Area3D on physics layer 4) with an action callable and a
   (possibly dynamic) prompt callable.
-- Physics layers: 1 world, 2 player, 3 items, 4 interact (`scripts/core/layers.gd`).
+- Physics layers: 1 world, 2 player, 3 items, 4 interact, 5 creatures (`scripts/core/layers.gd`).
 - The boat always sits at the origin; locations are built around it.
 
 ## Co-op readiness (solo now, multiplayer later)

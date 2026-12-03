@@ -55,26 +55,39 @@ Cargo from earlier dives is safe. You respawn on the boat and the dive counts as
 **Flares:** take them from the red crate on deck (6 to start). Left-click to light; they burn forever.
 Hold one for a red light, or drop it to mark your path or light up an area.
 
-## The Coral Reef (Phase 4)
+## The Coral Reef
+
+A fixed layout for now (everything comes from one seed, `LAYOUT_SEED` in `reef_site.gd`, so it can
+become randomly generated per visit later). Most of the reef is a **coral maze**: raised coral
+blocks and towers split by narrow sand channels about 3.5 m wide, with swim-through arches, sinkholes,
+small sandy clearings and dips in the tops of the blocks.
 
 | Area | Where (from the bell) | What's there |
 |---|---|---|
 | The Landing | under the boat | sandy plateau, seagrass, rays overhead |
-| Coral Gardens | north | dense colourful coral, fish schools, rock shelters |
-| The Spine | east | a rock ridge with **narrow tunnels** through it, glowing teal inside |
-| Kelp Forest | south | tall swaying kelp, darker, rock shelters |
-| The Sunken Sloop | south-west | a small wreck, better scrap |
-| The Drop-off | west | the reef falls into darkness; best scrap on the ledge, jellyfish |
+| Coral Maze | everywhere around the landing | channels, arches, overhangs, rock shelters, eel dens, fish schools |
+| The Sinkholes | scattered through the maze | deep pits with glowing anemones and plankton |
+| Kelp Forest | south | tall swaying kelp with glowing seed pods, sandy dunes, turtles |
+| The Sunken Sloop | south-west | a small wreck in a sandy hollow, better scrap |
+| The Drop-off | west | coral-covered terraces falling into darkness; best scrap on the ledges, jellyfish |
 | The Great Arch | north-east | landmark |
 
 The area name appears on screen when you swim into it.
 
-**The shark** shows up 45 s into your first dive of each quota (25 s on later dives). It cruises,
+**The shark** shows up 35 s into your first dive of each quota (20 s on later dives). It cruises,
 then notices you and **circles**, getting closer. When it stops, faces you and thrashes its tail
-(you'll hear a sting), it's about to **charge**. A bite does 35 damage, then it backs off.
-**Counter:** get somewhere too tight for it: the Spine tunnels, a rock shelter, or the bell. If it
-can't reach you for ~6 s it loses interest. When you're hurt you leave a blood trail and it notices
-you from much further away. You'll hear your heartbeat when it's interested in you.
+(you'll hear a sting), it's about to **charge**. If you swim away it **chases** you, speeding up the
+longer the chase lasts: it catches a swimming diver in a few seconds and a sprinting one in under
+20 s, then lunges with a shorter warning. A bite does 30 damage, then it backs off.
+**Counter:** get somewhere too tight for it: a rock shelter (teal glow at the door), a narrow arch, a
+gap under an overhang, or the bell. If it can't reach you for ~9 s it loses interest. When you're hurt
+you leave a blood trail and it notices you from further away. You'll hear your heartbeat when it's
+interested in you.
+
+**Eels** live in dens in the coral walls (12 of them). When you get close (8 m) their eyes glow and
+they hiss: that's your warning. Come within about 3 m and they strike out and bite (20 damage), then
+pull back in. They never leave their den, so the counter is to **keep your distance** and pick another
+channel.
 
 ## Dev / sandbox mode
 
@@ -89,6 +102,7 @@ The **dev panel** (` or F1) works in normal games too:
 - **Bell:** force lower/raise, set its air.
 - **Zones:** teleport to any area of the current map.
 - **Monsters:** toggle monsters on/off, AI debug labels, spawn a shark in front of you, make it charge, remove it.
+  Teleport to "Eel den" under Zones to look at an eel.
 - **Run:** money, skip dive, make the quota due, count the quota as met, sail anywhere, trigger game over.
 
 With **Inspector** on, aim at anything (items, bell, levers, terrain) to see its live data.
@@ -102,10 +116,11 @@ scripts/core/               main flow, Balance (ALL tuning numbers), input map, 
 scripts/data/item_db.gd     every item + spawn pools per map
 scripts/items/              Item (scrap) and Flare
 scripts/player/player.gd    diver controller, oxygen, inventory, scanning
+scripts/player/diver_rig.gd your visible body: first-person arms (swim strokes, holding) + legs and fins
 scripts/world/              World (game flow), Boat, DivingBell, underwater visuals, audio director
 scripts/world/locations/    Coral Reef dive site, Shore + merchant
 scripts/world/reef/         procedural coral / kelp / rock / fish / shark meshes
-scripts/creatures/          Shark AI, fish schools, ambient life (rays, jellyfish, gulls)
+scripts/creatures/          Shark and Eel AI, fish schools, ambient life (rays, turtles, crabs, jellyfish, gulls)
 scripts/core/mesh_kit.gd    procedural mesh builder used for every model
 scripts/core/shaders.gd     all shaders (caustics, water, sway, god rays, underwater screen...)
 scripts/core/sfx.gd         every sound effect, synthesized at startup

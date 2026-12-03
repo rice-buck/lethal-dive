@@ -138,6 +138,7 @@ func _ready() -> void:
 	print("-- death")
 	w.player.damage(9999.0, "test")
 	await wait(5.5)
+	print("     dead=%s god=%s hp=%.0f busy=%s pos=%s" % [w.player.dead, Dev.god_mode, w.player.health, w._busy, w.player.global_position])
 	check(not w.player.dead and w.boat.contains_point(w.player.global_position), "respawned on boat")
 
 	print("-- dev panel + pause")

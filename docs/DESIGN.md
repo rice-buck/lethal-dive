@@ -41,16 +41,21 @@
 - For tracing your steps or lighting a room without a flashlight.
 
 ## Maps
-- Coral Reef (shallow, low danger) — built in Phase 4. Areas: The Landing, Coral Gardens, The Spine (tunnels),
-  Kelp Forest, The Sunken Sloop, The Drop-off, The Great Arch. Scrap is weighted by area: the sloop and the
+- Coral Reef (shallow, low danger) — built in Phase 4, rebuilt after feedback as a dense Subnautica-style
+  coral maze (Voronoi cells → raised blocks/towers, sinkholes and clearings split by ~3.5 m channels, arches,
+  divots). Areas: The Landing, Coral Maze, The Sinkholes, Kelp Forest, The Sunken Sloop, The Drop-off, The Great
+  Arch. The Spine was cut. Fixed layout for now from one seed; random generation later = a new seed per visit. Scrap is weighted by area: the sloop and the
   drop-off ledge use the richer "wreck" pool (risk/reward).
 - Shipwreck (medium) — Phase 6. Depths (very dangerous, dark) — Phase 7.
 
 ## Monsters (each has a *different* counter)
 - **Shark (reef) — built:** patrol → circling (tightening) → telegraph (stop, face you, tail thrash, sting) → charge
-  → bite (35) → retreat. Too big for gaps under ~1.7 m: tunnels are 1.4 m wide, shelters have 1.4 m doors, the bell
-  door is 1.1 m. Gives up after ~6 s unable to reach you. Under 70 HP you leave a blood trail and it detects you
-  from 1.7x further away. Heartbeat + drone audio rise with its interest.
+  → bite (30) → retreat. If you flee it chases (5.6 → 6.8 m/s over 8 s) and lunges when it gets within 9 m, so you
+  can't simply out-swim it in open water (only a sprint in flippers can). Too big for gaps under ~1.7 m: shelters
+  have 1.4 m doors, the bell door is 1.1 m, some arches and overhangs are tight. Gives up after ~9 s unable to reach
+  you. Under 70 HP you leave a blood trail and it detects you from 1.6x further away.
+- **Eel (reef) — built:** lives in a den in the coral wall, never leaves it. Hidden → watching (eyes glow, hiss,
+  within 8 m) → strike (about 3 m reach, 20 damage) → retract (3 s cooldown). Counter: keep your distance.
 - **Haunted diver (wreck):** hunts you, spear gun with slow reload, can't leave the wreck. You hear his
   regulator breathing and see his bubbles first. Counter: break line of sight, change rooms, leave his search radius.
 - **Octopus (depths):** camouflaged in rocks, fast ambush, grab that slowly kills. Counter: **light** — a strong

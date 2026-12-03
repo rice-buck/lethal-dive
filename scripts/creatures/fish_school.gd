@@ -12,6 +12,7 @@ var path_speed := 0.12
 var colors: Array = [Color(1.0, 0.85, 0.2)]
 var variant := 0
 var fish_scale := 1.0
+var resident_radius := 1.0    # how far residents roam around their home (x)
 
 var _offsets: Array = []      # Vector3 per fish (school offset or resident home)
 var _flee: Array = []         # Vector3 per fish, current scatter displacement
@@ -36,7 +37,7 @@ func setup(w: World, n: int, center: Vector3, rng_seed: int) -> void:
 	for i in count:
 		if resident:
 			_offsets.append(Vector3.ZERO)
-			_params.append(Vector3(_rng.randf_range(0.5, 1.6), _rng.randf_range(0.6, 1.4) * (1.0 if _rng.randf() < 0.5 else -1.0), _rng.randf() * TAU))
+			_params.append(Vector3(_rng.randf_range(0.5, 1.6) * resident_radius, _rng.randf_range(0.6, 1.4) / resident_radius * (1.0 if _rng.randf() < 0.5 else -1.0), _rng.randf() * TAU))
 		else:
 			_offsets.append(Vector3(_rng.randf_range(-2.4, 2.4), _rng.randf_range(-1.0, 1.0), _rng.randf_range(-2.4, 2.4)))
 			_params.append(Vector3(0, 0, _rng.randf() * TAU))

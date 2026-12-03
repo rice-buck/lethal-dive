@@ -6,6 +6,8 @@ extends Node3D
 var _rays: Array = []      # [node, center, radius, speed, phase, depth]
 var _jellies: Array = []   # [node, base, phase]
 var _gulls: Array = []     # [node, center, radius, speed, phase, height]
+var _turtles: Array = []   # [node, center, radius, speed, phase]
+var _crabs: Array = []     # [node, origin, dir, phase, site]
 var _t := 0.0
 
 
@@ -45,8 +47,57 @@ func add_gull(center: Vector3, radius: float, speed: float, phase: float) -> voi
 	_gulls.append([mi, center, radius, speed, phase])
 
 
+func add_turtle(center: Vector3, radius: float, speed: float, phase: float) -> void:
+	var mi := MeshInstance3D.new()
+	mi.mesh = ReefFlora.get_mesh("turtle")
+	var m := Shaders.ray_wings()
+	m.set_shader_parameter("span", 1.0)
+	m.set_shader_parameter("flap_speed", 1.1)
+	m.set_shader_parameter("top_color", Color(1, 1, 1))
+	m.set_shader_parameter("under_color", Color(1, 1, 1))
+	mi.material_override = m
+	add_child(mi)
+	_turtles.append([mi, center, radius, speed, phase])
+
+
+func add_crab(pos: Vector3, site: Location) -> void:
+	var mi := MeshInstance3D.new()
+	mi.mesh = ReefFlora.get_mesh("crab")
+	var m := StandardMaterial3D.new()
+	m.vertex_color_use_as_albedo = true
+	m.roughness = 0.5
+	mi.material_override = m
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mi)
+	var a := randf() * TAU
+	_crabs.append([mi, pos, Vector3(cos(a), 0, sin(a)), randf() * TAU, site])
+
+
 func _process(delta: float) -> void:
 	_t += delta
+	for tu in _turtles:
+		var mi: MeshInstance3D = tu[0]
+		var c: Vector3 = tu[1]
+		var rad: float = tu[2]
+		var spd: float = tu[3]
+		var ph: float = tu[4]
+		var a := _t * spd / rad + ph
+		var pos := c + Vector3(cos(a) * rad, sin(a * 0.7) * 1.5, sin(a) * rad)
+		var a2 := a + 0.02
+		var ahead := c + Vector3(cos(a2) * rad, sin(a2 * 0.7) * 1.5, sin(a2) * rad)
+		mi.global_transform = Transform3D(Basis.looking_at((ahead - pos).normalized(), Vector3.UP), pos)
+	for cr in _crabs:
+		var mi: MeshInstance3D = cr[0]
+		var o: Vector3 = cr[1]
+		var d: Vector3 = cr[2]
+		var ph: float = cr[3]
+		var site: Location = cr[4]
+		# Scuttle sideways back and forth, with little pauses.
+		var s := sin(_t * 0.6 + ph)
+		var step := clampf(s * 1.6, -1.0, 1.0) * 1.2
+		var p := o + d * step
+		p.y = site.height_at(p.x, p.z) + 0.02 + absf(sin(_t * 14.0 + ph)) * 0.01 * absf(cos(_t * 0.6 + ph))
+		mi.global_transform = Transform3D(Basis.looking_at(d.cross(Vector3.UP).normalized(), Vector3.UP), p)
 	for r in _rays:
 		var mi: MeshInstance3D = r[0]
 		var c: Vector3 = r[1]

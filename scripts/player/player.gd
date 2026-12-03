@@ -17,7 +17,7 @@ var input_enabled := true
 var mode: Mode = Mode.FOOT
 var head: Node3D
 var camera: Camera3D
-var hand: Node3D
+var rig: DiverRig
 var stash: Node3D
 var bubbles: CPUParticles3D
 
@@ -46,10 +46,8 @@ var _bob_t := 0.0
 var _step_acc := 0.0
 var _clock := 0.0
 var _was_head_under := false
-var _hand_lag := Vector2.ZERO
 var _blood: CPUParticles3D
 var _blood_burst: CPUParticles3D
-const HAND_BASE := Vector3(0.32, -0.3, -0.55)
 
 
 func build() -> void:
@@ -81,10 +79,9 @@ func build() -> void:
 	head.add_child(camera)
 	camera.current = true
 
-	hand = Node3D.new()
-	hand.name = "Hand"
-	hand.position = Vector3(0.32, -0.3, -0.55)
-	camera.add_child(hand)
+	rig = DiverRig.new()
+	add_child(rig)
+	rig.setup(self)
 
 	stash = Node3D.new()
 	stash.name = "Stash"
@@ -187,8 +184,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		_pitch = clampf(_pitch - mm.relative.y * Balance.MOUSE_SENSITIVITY, -1.5, 1.5)
 		rotation.y = _yaw
 		head.rotation.x = _pitch
-		_hand_lag += mm.relative * 0.00035
-		_hand_lag = _hand_lag.limit_length(0.05)
+		rig.add_look_lag(mm.relative)
 	elif event.is_action_pressed("interact"):
 		_try_interact()
 	elif event.is_action_pressed("drop"):
@@ -412,6 +408,7 @@ func get_prompt_text() -> String:
 func _try_interact() -> void:
 	if _look_target == null or not is_instance_valid(_look_target):
 		return
+	rig.reach()
 	if _look_target is Item:
 		pick_up(_look_target as Item)
 	elif _look_target is Interactable:
@@ -493,7 +490,10 @@ func _refresh_held() -> void:
 	for i in slots.size():
 		var it := slots[i] as Item
 		if it != null:
-			it.hold_in(hand if i == selected else stash, i == selected)
+			if i == selected:
+				it.show_in_hand(rig.hold_point(it.two_handed))
+			else:
+				it.hide_from_hand()
 	inventory_changed.emit()
 
 
@@ -657,8 +657,6 @@ func _process(delta: float) -> void:
 		fov_target = 81.0
 	camera.fov = lerpf(camera.fov, fov_target, clampf(delta * 4.0, 0.0, 1.0))
 	# Hand sway.
-	_hand_lag = _hand_lag.lerp(Vector2.ZERO, clampf(delta * 6.0, 0.0, 1.0))
-	hand.position = HAND_BASE + Vector3(-_hand_lag.x + sin(_bob_t) * 0.008, y_off * 0.5 + _hand_lag.y, 0.0)
 	# Splash when crossing the surface.
 	if head_under != _was_head_under and not in_air_pocket:
 		_was_head_under = head_under

@@ -6,7 +6,7 @@ extends RefCounted
 const RATE := 22050
 const ALL := ["amb_surface", "amb_under", "breath", "heartbeat", "sting", "bite", "bell_clank", "lever",
 	"winch", "pickup", "drop", "stow", "scan", "sell", "flare_ignite", "flare_loop", "splash", "warn",
-	"death", "step", "creak", "drone"]
+	"death", "step", "creak", "drone", "eel_hiss"]
 
 static var _cache: Dictionary = {}
 static var _lowpass_idx := -1
@@ -114,6 +114,8 @@ static func _generate(id: String) -> AudioStreamWAV:
 			return _wav(_creak(rng), false)
 		"drone":
 			return _wav(_drone(rng), true)
+		"eel_hiss":
+			return _wav(_eel_hiss(rng), false)
 	return _wav(PackedFloat32Array([0.0, 0.0]), false)
 
 
@@ -430,3 +432,19 @@ static func _drone(rng: RandomNumberGenerator) -> PackedFloat32Array:
 		var tone := sin(TAU * 73.4 * t) * 0.35 + sin(TAU * 77.8 * t) * 0.3 + sin(TAU * 146.8 * t) * 0.08 * (0.5 + 0.5 * sin(TAU * t / length))
 		d[i] = tone + lp * 2.0
 	return _normalize(_loopify(d, 0.4), 0.5)
+
+
+static func _eel_hiss(rng: RandomNumberGenerator) -> PackedFloat32Array:
+	# Raspy hiss + low throat rattle.
+	var d := _buf(1.0)
+	var lp := 0.0
+	var hp := 0.0
+	for i in d.size():
+		var t := float(i) / RATE
+		var w := rng.randf_range(-1.0, 1.0)
+		lp += (w - lp) * 0.35
+		hp = w - lp
+		var rattle := 0.5 + 0.5 * signf(sin(TAU * 28.0 * t))
+		var env := minf(t * 12.0, 1.0) * exp(-t * 2.8)
+		d[i] = (hp * 0.6 * (0.7 + 0.3 * rattle) + sin(TAU * 95.0 * t) * 0.25 * rattle) * env
+	return _normalize(d, 0.6)

@@ -8,7 +8,8 @@ Each phase ends with something playable for feedback.
 | 1. Swimming | Swim/walk controller, underwater fog & light by depth, marine snow, oxygen, drowning, flares | ✅ built |
 | 2. Bell loop | Boat graybox, bell lower/raise, bell air reserve, carrying, weight/buoyancy, two-handed items, stowing, unload to cargo | ✅ built |
 | 3. Scrap & economy | Item set, reef scrap spawns, scanning, shore + merchant, quota (3 dives), game over, death penalty | ✅ built |
-| 4. Coral reef + shark | Designed reef (7 areas, tunnels, shelters, landmarks, sea life), shark AI, visual overhaul (boat, bell, items, water, caustics, god rays), animation, synthesized audio | ✅ built |
+| 4. Coral reef + shark | Designed reef, shark AI, visual overhaul (boat, bell, items, water, caustics, god rays), animation, synthesized audio | ✅ built |
+| 4b. Reef feedback | Coral maze rebuild (Spine removed), eels, harder shark (chase + lunge), visible diver body + swimming arms, held items locked to view, floating labels removed | ✅ built |
 | 5. Shop & equipment | Terminal store, drone delivery to the pad, tanks (12/15 min), flippers (+20%), headlamps, spear gun, flares for sale | next |
 | 6. Shipwreck + haunted diver | Wreck interior with rooms, diver AI (search, spear gun, confined to wreck) | |
 | 7. The depths + octopus | Dark open map, octopus camouflage/ambush/grab, light as the counter | |
@@ -16,7 +17,13 @@ Each phase ends with something playable for feedback.
 | 9. Horror polish | Audio (most important), real models, menus, saving | |
 | 10. Co-op (optional) | Networking, proximity voice | |
 
-## Feedback wanted after Phase 4
+## Feedback wanted after Phase 4b
+- Shark: is the chase the right difficulty now? (`SHARK_CHASE_SPEED`, `SHARK_CHASE_SPEED_MAX`, `SHARK_CHASE_RAMP_TIME`)
+- Eels: is the warning (glowing eyes + hiss) readable? Reach (3 m) and bite (20) OK? Too many / too few dens?
+- Maze: density, channel width (`CH_HALF`), how lost you get. Is this the version to turn into random generation?
+- Body: arm strokes, held item position, what you see when you look down.
+
+## Feedback wanted after Phase 4 (answered)
 - Shark: too easy / too scary? Circle time (7–12 s), telegraph (1.1 s), bite (35), spawn delay (45 s / 25 s).
 - Can you read the "about to charge" warning in time? Are the tunnels/shelters easy enough to find?
 - Map: which areas feel good, which feel empty? Is the drop-off scary enough?

@@ -62,26 +62,35 @@ const REEF_SCRAP_MIN := 12
 const REEF_SCRAP_MAX := 16
 
 # --- Shark (reef) ---
-const SHARK_SPAWN_DELAY_FIRST := 45.0   # seconds into the first dive of a quota before it shows up
-const SHARK_SPAWN_DELAY := 25.0         # later dives
-const SHARK_PATROL_SPEED := 2.6
-const SHARK_CIRCLE_SPEED := 3.8
-const SHARK_CHARGE_SPEED := 12.5
-const SHARK_DETECT_RADIUS := 20.0
-const SHARK_BLOOD_DETECT_MULT := 1.7    # injured divers are noticed from much further away
-const SHARK_GIVE_UP_RADIUS := 45.0
-const SHARK_CIRCLE_TIME_MIN := 7.0
-const SHARK_CIRCLE_TIME_MAX := 12.0
-const SHARK_CIRCLE_RADIUS_START := 10.0
-const SHARK_CIRCLE_RADIUS_END := 5.0
-const SHARK_TELEGRAPH_TIME := 1.1       # the "it's about to charge" warning
-const SHARK_CHARGE_TIME := 2.2
-const SHARK_BITE_DAMAGE := 35.0
+const SHARK_SPAWN_DELAY_FIRST := 35.0   # seconds into the first dive of a quota before it shows up
+const SHARK_SPAWN_DELAY := 20.0         # later dives
+const SHARK_PATROL_SPEED := 3.0
+const SHARK_CIRCLE_SPEED := 4.4
+const SHARK_CHARGE_SPEED := 14.0
+const SHARK_CHASE_SPEED := 5.6          # if you flee: faster than swimming (4), just under sprinting (6)
+const SHARK_CHASE_SPEED_MAX := 6.8     # chase speeds up the longer it lasts: out-sprints a sprinting diver, not one in flippers
+const SHARK_CHASE_RAMP_TIME := 8.0
+const SHARK_CHARGE_HOMING := 2.2        # how hard a charge steers toward you (rad/s)
+const SHARK_DETECT_RADIUS := 24.0
+const SHARK_BLOOD_DETECT_MULT := 1.6    # injured divers are noticed from much further away
+const SHARK_GIVE_UP_RADIUS := 60.0
+const SHARK_CIRCLE_TIME_MIN := 4.0
+const SHARK_CIRCLE_TIME_MAX := 7.0
+const SHARK_CIRCLE_RADIUS_START := 9.0
+const SHARK_CIRCLE_RADIUS_END := 4.5
+const SHARK_TELEGRAPH_TIME := 0.8       # the "it's about to charge" warning
+const SHARK_LUNGE_TELEGRAPH_TIME := 0.45   # shorter warning when a chase ends in a lunge
+const SHARK_CHARGE_TIME := 2.0
+const SHARK_BITE_DAMAGE := 30.0
 const SHARK_BITE_RANGE := 2.1
-const SHARK_RETREAT_TIME := 14.0
-const SHARK_LOSE_INTEREST_TIME := 6.0   # seconds it can't reach you before it gives up
+const SHARK_RETREAT_TIME := 9.0
+const SHARK_LOSE_INTEREST_TIME := 9.0   # seconds it can't reach you before it gives up
 const SHARK_REACH_RADIUS := 0.85        # can't fit through gaps narrower than ~1.7 m
-const PLAYER_BLEED_HEALTH := 70.0       # below this you leave a blood trail
+const PLAYER_BLEED_HEALTH := 70.0
+
+# --- Eels (reef) ---
+const EEL_BITE_DAMAGE := 20.0
+const EEL_COOLDOWN := 3.0       # below this you leave a blood trail
 
 
 static func next_quota(current: int, rng: RandomNumberGenerator) -> int:

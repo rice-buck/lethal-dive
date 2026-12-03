@@ -25,7 +25,7 @@ func setup(id: String, def: Dictionary, rng: RandomNumberGenerator) -> void:
 	_tip.mesh = m
 	_tip.material_override = _tip_mat
 	_tip.position = Vector3(0, 0.145, 0)
-	add_child(_tip)
+	_visual.add_child(_tip)
 
 	_light = OmniLight3D.new()
 	_light.light_color = Color(1.0, 0.16, 0.1)
@@ -34,7 +34,7 @@ func setup(id: String, def: Dictionary, rng: RandomNumberGenerator) -> void:
 	_light.shadow_enabled = false
 	_light.position = Vector3(0, 0.25, 0)
 	_light.visible = false
-	add_child(_light)
+	_visual.add_child(_light)
 
 	_sparks = CPUParticles3D.new()
 	_sparks.amount = 20
@@ -64,7 +64,7 @@ func setup(id: String, def: Dictionary, rng: RandomNumberGenerator) -> void:
 	_sparks.mesh = pm
 	_sparks.position = Vector3(0, 0.17, 0)
 	_sparks.emitting = false
-	add_child(_sparks)
+	_visual.add_child(_sparks)
 
 
 func use_item(_player: Node) -> void:
@@ -81,7 +81,7 @@ func ignite() -> void:
 	hiss.max_distance = 14.0
 	hiss.unit_size = 3.0
 	hiss.autoplay = true
-	add_child(hiss)
+	_visual.add_child(hiss)
 	hiss.play()
 	display_name = "Lit Flare"
 	_light.visible = true

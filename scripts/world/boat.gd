@@ -403,7 +403,6 @@ func _build_cabin() -> void:
 	_paint.box(Vector3(0.25, 0.03, 0.55), _xf(Vector3(tx + 0.25, DECK_Y + 1.02, -7.5)), Color(0.75, 0.73, 0.66))
 	Interactable.make(self, Vector3(1.0, 1.3, 1.5), Vector3(-CABIN_HALF_W + 0.8, DECK_Y + 1.1, -7.5), "E: Use ship terminal",
 		world.open_terminal, Callable(), "Ship terminal")
-	Geo.label(self, "TERMINAL", Vector3(tx - 0.2, DECK_Y + 1.8, -7.5), 40, Color(0.5, 1.0, 0.7), Vector3(0, 90, 0), 0.005)
 	# Chart table + quota board.
 	var chx := CABIN_HALF_W - 0.55
 	_paint.box(Vector3(0.9, 0.95, 1.3), _xf(Vector3(chx, DECK_Y + 0.47, -7.5)), Color(0.45, 0.32, 0.2))
@@ -441,7 +440,6 @@ func _build_deck_props() -> void:
 	for i in 4:
 		var a := TAU * float(i) / 4.0 + PI * 0.25
 		Geo.sphere(self, 0.05, pad + Vector3(cos(a) * 1.45, 0.05, sin(a) * 1.45), Color(1.0, 0.6, 0.1), false, -1.0, false, 3.0)
-	Geo.label(self, "DRONE PAD", pad + Vector3(0, 0.03, 1.15), 48, Color(0.95, 0.75, 0.1), Vector3(-90, 0, 0), 0.005)
 
 	# Flare crate with the lid propped open.
 	var crate := Vector3(2.9, DECK_Y + 0.3, -3.3)
@@ -450,7 +448,6 @@ func _build_deck_props() -> void:
 	_paint.box(Vector3(1.02, 0.05, 0.72), _xf(crate + Vector3(0, 0.45, -0.38), Vector3(-75, 0, 0)), Color(0.72, 0.13, 0.1))
 	for i in 6:
 		_paint.rod(crate + Vector3(-0.35 + i * 0.14, 0.1, -0.1), crate + Vector3(-0.3 + i * 0.14, 0.34, 0.1), 0.03, 0.03, Color(0.85, 0.1, 0.08), 6)
-	Geo.label(self, "FLARES", crate + Vector3(0, 0.05, 0.36), 40, Color.WHITE, Vector3.ZERO, 0.005)
 	Interactable.make(self, Vector3(1.1, 0.9, 0.9), crate + Vector3(0, 0.1, 0), "",
 		world.take_flare, world.flare_prompt, "Flare crate")
 
@@ -571,7 +568,6 @@ func _build_cargo_area() -> void:
 		for ty in [1.4, 5.25, 9.1]:
 			for tx in [-1.0, 1.0]:
 				_metal.torus(0.06, 0.012, _xf(Vector3(zx + float(tx) * 0.95, DECK_Y + 0.04, float(ty))), Color(0.6, 0.6, 0.6), 8, 4)
-		Geo.label(self, "CARGO", Vector3(zx, DECK_Y + 0.04, 0.55), 64, Color(0.95, 0.75, 0.1), Vector3(-90, 0, 0), 0.006)
 	_add_cargo_layer(0)
 
 

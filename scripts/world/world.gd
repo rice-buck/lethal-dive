@@ -18,6 +18,7 @@ var player: Player
 var fx: UnderwaterFX
 var audio: AudioDirector
 
+var _dying := false
 var _busy := false
 var _zone := ""
 var _zone_t := 0.0
@@ -206,8 +207,12 @@ func _on_player_died(cause: String) -> void:
 
 
 func _handle_death(cause: String, already_lost: int) -> void:
-	if _busy:
+	if _dying:
 		return
+	_dying = true
+	# Never drop a death on the floor: if a travel/fade is mid-flight, wait for it to finish.
+	while _busy:
+		await get_tree().process_frame
 	_busy = true
 	player.dead = true
 	var lost := already_lost + player.clear_inventory()
@@ -228,6 +233,7 @@ func _handle_death(cause: String, already_lost: int) -> void:
 	_spawn_on_boat()
 	await hud.fade_in(0.6)
 	_busy = false
+	_dying = false
 	_after_dive_hint()
 
 

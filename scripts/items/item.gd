@@ -24,6 +24,8 @@ var _scan_label: Label3D
 var _marker_label: Label3D
 var _scan_time := 0.0
 var _color := Color.WHITE
+var _mat_kind := "plastic"
+var _mesh_inst: MeshInstance3D
 
 static var _mats: Dictionary = {}
 
@@ -62,8 +64,10 @@ func setup(id: String, def: Dictionary, rng: RandomNumberGenerator) -> void:
 	var mi := MeshInstance3D.new()
 	mi.name = "Mesh"
 	mi.mesh = kit.commit()
-	mi.material_override = Item.material_for(str(def.get("mat", "plastic")))
+	_mat_kind = str(def.get("mat", "plastic"))
+	mi.material_override = Item.material_for(_mat_kind)
 	_visual.add_child(mi)
+	_mesh_inst = mi
 
 	_scan_label = _make_tag(Color(0.45, 1.0, 0.55))
 	_marker_label = _make_tag(Color(1.0, 0.6, 0.15))
@@ -142,17 +146,32 @@ func on_picked_up(holder: Node3D) -> void:
 	transform = Transform3D.IDENTITY
 
 
-## Put this held item in a hand (visible) or the hidden stash.
-func hold_in(parent: Node3D, in_hand: bool) -> void:
-	_move_to(parent)
-	if in_hand:
-		var offset := Vector3(0.0, -0.45, -0.75) if two_handed else Vector3.ZERO
-		transform = Transform3D(Basis.from_euler(Vector3(0.0, 0.4, 0.0)), offset)
-	else:
-		transform = Transform3D.IDENTITY
+## Held items: the physics body stays hidden in the player's stash; only the visual model is
+## moved onto the diver's hand so it is locked to the camera with no physics lag.
+func show_in_hand(holder: Node3D) -> void:
+	if _visual.get_parent() != holder:
+		_visual.reparent(holder, false)
+	var biggest := maxf(size.x, maxf(size.y, size.z))
+	var fit := clampf((0.55 if two_handed else 0.24) / biggest, 0.35, 1.0)
+	_visual.transform = Transform3D(Basis.from_euler(Vector3(0.0, 0.5, 0.0)).scaled(Vector3.ONE * fit), Vector3.ZERO)
+	_visual.visible = true
+	_mesh_inst.material_override = Item.material_for(_mat_kind, true)
+
+
+func hide_from_hand() -> void:
+	if _visual.get_parent() != self:
+		_visual.reparent(self, false)
+	_visual.transform = Transform3D.IDENTITY
+	_mesh_inst.material_override = Item.material_for(_mat_kind)
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE and is_instance_valid(_visual) and _visual.get_parent() != self:
+		_visual.queue_free()
 
 
 func on_dropped(world_parent: Node3D, xform: Transform3D, vel: Vector3) -> void:
+	hide_from_hand()
 	state = State.WORLD
 	_move_to(world_parent)
 	global_transform = xform
@@ -162,6 +181,7 @@ func on_dropped(world_parent: Node3D, xform: Transform3D, vel: Vector3) -> void:
 
 
 func stow_into(new_container: Node, parent: Node3D, local_pos: Vector3) -> void:
+	hide_from_hand()
 	container = new_container
 	state = State.STOWED
 	freeze = true
@@ -189,9 +209,10 @@ func get_inspect_text() -> String:
 
 # ------------------------------------------------------------------ looks
 
-static func material_for(kind: String) -> StandardMaterial3D:
-	if _mats.has(kind):
-		return _mats[kind]
+static func material_for(kind: String, held: bool = false) -> StandardMaterial3D:
+	var key := kind + ("|held" if held else "")
+	if _mats.has(key):
+		return _mats[key]
 	var m := StandardMaterial3D.new()
 	m.vertex_color_use_as_albedo = true
 	match kind:
@@ -213,16 +234,18 @@ static func material_for(kind: String) -> StandardMaterial3D:
 			m.roughness = 0.95
 		_:
 			m.roughness = 0.45
-	m.next_pass = Shaders.glint()
-	_mats[kind] = m
+	if not held:
+		m.next_pass = Shaders.glint()
+	_mats[key] = m
 	return m
 
 
 ## Little "pop" when an item lands in your hand.
 func pop() -> void:
-	_visual.scale = Vector3.ONE * 0.45
+	var target := _visual.scale
+	_visual.scale = target * 0.45
 	var tw := create_tween()
-	tw.tween_property(_visual, "scale", Vector3.ONE, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(_visual, "scale", target, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
 static func _x(pos: Vector3, rot_deg: Vector3 = Vector3.ZERO, s: Vector3 = Vector3.ONE) -> Transform3D:

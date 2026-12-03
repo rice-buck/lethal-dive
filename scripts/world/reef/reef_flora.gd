@@ -52,6 +52,14 @@ static func get_mesh(id: String, variant: int = 0) -> ArrayMesh:
 			m = _palm(variant)
 		"gull":
 			m = _gull()
+		"glow":
+			m = _glow(variant)
+		"seeds":
+			m = _seeds()
+		"turtle":
+			m = _turtle()
+		"crab":
+			m = _crab()
 		_:
 			var k := MeshKit.new()
 			k.box(Vector3.ONE * 0.3, Transform3D.IDENTITY, Color.MAGENTA)
@@ -416,4 +424,65 @@ static func _gull() -> ArrayMesh:
 		k.slab([Vector2(0.0, -0.1), Vector2(s * 0.5, -0.05), Vector2(s * 0.9, 0.12), Vector2(s * 0.45, 0.12), Vector2(0.0, 0.12)], 0.02,
 			Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(0, 0.03, 0)), Color(0.85, 0.85, 0.88))
 	k.box(Vector3(0.04, 0.03, 0.1), _xf(Vector3(0, 0, -0.27)), Color(1.0, 0.7, 0.1))
+	return k.commit()
+
+
+# ------------------------------------------------------------------ Phase 4.1 additions
+
+static func _glow(v: int) -> ArrayMesh:
+	# Bioluminescent tube plant (sinkholes, drop-off): bulbs at the tips glow (reef shader emission).
+	var k := MeshKit.new()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 950 + v
+	for i in rng.randi_range(4, 7):
+		var base := Vector3(rng.randf_range(-0.25, 0.25), 0.0, rng.randf_range(-0.25, 0.25))
+		var tip := base + Vector3(rng.randf_range(-0.2, 0.2), rng.randf_range(0.5, 1.1), rng.randf_range(-0.2, 0.2))
+		k.rod(base, tip, 0.035, 0.02, Color(0.35, 0.35, 0.4), 5, false, Color(0.7, 0.7, 0.75))
+		k.sphere(0.07, Transform3D(Basis().scaled(Vector3(1, 1.4, 1)), tip + Vector3(0, 0.05, 0)), Color(1.2, 1.2, 1.2), 4, 7)
+	return k.commit()
+
+
+static func _seeds() -> ArrayMesh:
+	var k := MeshKit.new()
+	for i in 6:
+		var a := TAU * float(i) / 6.0
+		k.sphere(0.06, _xf(Vector3(cos(a) * 0.07, -float(i % 3) * 0.06, sin(a) * 0.07)), Color.WHITE, 3, 6)
+	return k.commit()
+
+
+static func _turtle() -> ArrayMesh:
+	# Sea turtle, nose at -Z, flippers span along X (flap via the ray shader).
+	var k := MeshKit.new()
+	var shell: Array = []
+	for i in 7:
+		var t := float(i) / 6.0
+		shell.append(Vector2(sin(t * PI * 0.5) * 0.55, cos(t * PI * 0.5) * 0.25))
+	shell.reverse()
+	k.lathe(shell, 12, _xf(Vector3.ZERO, Vector3.ZERO, Vector3(0.9, 1.0, 1.25)), Color(0.42, 0.36, 0.22), [], false, false, 0.0, true)
+	k.cylinder(0.5, 0.5, 0.06, _xf(Vector3(0, -0.02, 0), Vector3.ZERO, Vector3(0.9, 1.0, 1.25)), Color(0.85, 0.8, 0.6), 12)
+	k.sphere(0.13, _xf(Vector3(0, 0.03, -0.78), Vector3.ZERO, Vector3(1.0, 0.85, 1.2)), Color(0.5, 0.5, 0.35), 5, 8)
+	k.sphere(0.02, _xf(Vector3(0.08, 0.07, -0.86)), Color(0.02, 0.02, 0.02), 2, 4)
+	k.sphere(0.02, _xf(Vector3(-0.08, 0.07, -0.86)), Color(0.02, 0.02, 0.02), 2, 4)
+	for s in [-1.0, 1.0]:
+		var sd: float = s
+		k.slab([Vector2(0.0, -0.1), Vector2(0.95 * sd, 0.15), Vector2(0.85 * sd, 0.3), Vector2(0.0, 0.12)], 0.04,
+			Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(0.35 * sd, -0.02, -0.35)), Color(0.5, 0.5, 0.35))
+		k.slab([Vector2(0.0, -0.06), Vector2(0.4 * sd, 0.12), Vector2(0.0, 0.1)], 0.03,
+			Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(0.3 * sd, -0.02, 0.5)), Color(0.5, 0.5, 0.35))
+	return k.commit()
+
+
+static func _crab() -> ArrayMesh:
+	var k := MeshKit.new()
+	var shell := Color(0.85, 0.3, 0.15)
+	k.sphere(0.1, _xf(Vector3(0, 0.06, 0), Vector3.ZERO, Vector3(1.3, 0.55, 1.0)), shell, 4, 10)
+	for s in [-1.0, 1.0]:
+		var sd: float = s
+		for l in 3:
+			var z := -0.04 + l * 0.04
+			k.rod(Vector3(0.1 * sd, 0.05, z), Vector3(0.2 * sd, 0.07, z + 0.02), 0.01, 0.008, shell, 4, false)
+			k.rod(Vector3(0.2 * sd, 0.07, z + 0.02), Vector3(0.25 * sd, 0.0, z + 0.03), 0.008, 0.005, shell, 4, false)
+		k.rod(Vector3(0.08 * sd, 0.06, -0.08), Vector3(0.14 * sd, 0.08, -0.17), 0.015, 0.015, shell, 4, false)
+		k.sphere(0.035, _xf(Vector3(0.14 * sd, 0.08, -0.2), Vector3.ZERO, Vector3(1.0, 0.7, 1.4)), shell.lightened(0.1), 3, 6)
+		k.rod(Vector3(0.03 * sd, 0.09, -0.08), Vector3(0.04 * sd, 0.14, -0.09), 0.006, 0.006, Color(0.1, 0.1, 0.1), 3, false)
 	return k.commit()

@@ -3,13 +3,14 @@ extends CharacterBody3D
 ## Reef shark. Behaviour loop:
 ##   PATROL  — cruises between waypoints.
 ##   CIRCLE  — noticed you: circles, tightening. Injured (bleeding) divers are noticed from further away.
+##   CHASE   — you swam off: it follows faster than you can swim (sprinting barely outpaces it).
 ##   TELEGRAPH — stops, faces you, thrashes its tail (+ sting sound). Your cue to get somewhere tight.
 ##   CHARGE  — fast lunge. Bites if it reaches you, then RETREATs.
 ##   RETREAT — swims off for a while, then patrols again.
 ## Counter: tight spaces. It's too big for gaps under ~1.7 m (rock tunnels, caves, the bell).
 ## If it can't reach you for a few seconds it loses interest.
 
-enum S { PATROL, CIRCLE, TELEGRAPH, CHARGE, RETREAT }
+enum S { PATROL, CIRCLE, CHASE, TELEGRAPH, CHARGE, RETREAT }
 
 const BODY_LEN := 3.4
 
@@ -86,6 +87,9 @@ func build(w: World, s: Location, pos: Vector3) -> void:
 
 # ------------------------------------------------------------------ brain
 
+var _lunge := false
+
+
 func _physics_process(delta: float) -> void:
 	if world == null or world.player == null:
 		return
@@ -127,6 +131,8 @@ func _physics_process(delta: float) -> void:
 			desired = (orbit - global_position).normalized()
 			if not valid or dist > Balance.SHARK_GIVE_UP_RADIUS:
 				_enter(S.PATROL)
+			elif dist > r + 7.0 and _reachable:
+				_enter(S.CHASE)
 			elif not _reachable:
 				_no_reach_t += delta
 				if _no_reach_t > Balance.SHARK_LOSE_INTEREST_TIME:
@@ -135,13 +141,31 @@ func _physics_process(delta: float) -> void:
 				_no_reach_t = maxf(_no_reach_t - delta * 0.5, 0.0)
 				if _state_t > _circle_time and dist < 16.0:
 					_enter(S.TELEGRAPH)
+		S.CHASE:
+			speed = lerpf(Balance.SHARK_CHASE_SPEED, Balance.SHARK_CHASE_SPEED_MAX, clampf(_state_t / Balance.SHARK_CHASE_RAMP_TIME, 0.0, 1.0))
+			accel = 2.2
+			_rate = 6.5
+			_amp = 0.15
+			var lead := player_pos + p.velocity * 0.6 + Vector3(0, 0.8, 0)
+			desired = (lead - global_position).normalized()
+			if not valid or dist > Balance.SHARK_GIVE_UP_RADIUS:
+				_enter(S.PATROL)
+			elif not _reachable and _los:
+				_no_reach_t += delta
+				if _no_reach_t > Balance.SHARK_LOSE_INTEREST_TIME:
+					_enter(S.RETREAT)
+			elif dist < 9.0:
+				# Ran you down: no more circling, a quick head-shake and it lunges.
+				_lunge = true
+				_enter(S.TELEGRAPH)
 		S.TELEGRAPH:
-			speed = 0.8
+			speed = Balance.SHARK_CHASE_SPEED if _lunge else 0.8
 			accel = 3.0
 			_rate = 11.0
 			_amp = 0.22
 			desired = (player_pos - global_position).normalized()
-			if _state_t > Balance.SHARK_TELEGRAPH_TIME:
+			if _state_t > (Balance.SHARK_LUNGE_TELEGRAPH_TIME if _lunge else Balance.SHARK_TELEGRAPH_TIME):
+				_lunge = false
 				if valid and _reachable:
 					_charge_dir = (player_pos + p.velocity * 0.25 - global_position).normalized()
 					_enter(S.CHARGE)
@@ -155,7 +179,7 @@ func _physics_process(delta: float) -> void:
 			_rate = 15.0
 			_amp = 0.16
 			if valid:
-				_charge_dir = _charge_dir.slerp((player_pos - global_position).normalized(), clampf(1.2 * delta, 0.0, 1.0))
+				_charge_dir = _charge_dir.slerp((player_pos - global_position).normalized(), clampf(Balance.SHARK_CHARGE_HOMING * delta, 0.0, 1.0))
 			desired = _charge_dir
 			var head := global_position - global_transform.basis.z * (BODY_LEN * 0.45)
 			if not _bitten and valid and head.distance_to(player_pos) < Balance.SHARK_BITE_RANGE:
@@ -164,11 +188,11 @@ func _physics_process(delta: float) -> void:
 				if _bitten:
 					_enter(S.RETREAT)
 				else:
-					_circle_time = _rng.randf_range(3.0, 5.0)
+					_circle_time = _rng.randf_range(1.5, 3.0)
 					_enter(S.CIRCLE)
 			elif get_slide_collision_count() > 0 and _state_t > 0.3:
 				# Slammed into rock: you were somewhere it can't fit.
-				_circle_time = _rng.randf_range(4.0, 6.0)
+				_circle_time = _rng.randf_range(2.5, 4.0)
 				_enter(S.CIRCLE)
 		S.RETREAT:
 			speed = Balance.SHARK_PATROL_SPEED * 1.4
@@ -198,7 +222,7 @@ func _enter(s: S) -> void:
 	_state_t = 0.0
 	match s:
 		S.CIRCLE:
-			if _circle_time <= 0.0 or _circle_time > Balance.SHARK_CIRCLE_TIME_MAX:
+			if _circle_time <= 0.0 or _circle_time > Balance.SHARK_CIRCLE_TIME_MAX + 0.01:
 				_circle_time = _rng.randf_range(Balance.SHARK_CIRCLE_TIME_MIN, Balance.SHARK_CIRCLE_TIME_MAX)
 			_circle_dir = 1.0 if _rng.randf() < 0.5 else -1.0
 			var rel := global_position - world.player.global_position
@@ -331,6 +355,8 @@ func threat_to(p: Player) -> float:
 	match state:
 		S.TELEGRAPH, S.CHARGE:
 			return 1.0
+		S.CHASE:
+			return 0.85
 		S.CIRCLE:
 			return clampf(0.45 + 0.45 * (1.0 - dist / 25.0), 0.3, 0.9)
 		S.PATROL:
