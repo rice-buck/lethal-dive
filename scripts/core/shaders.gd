@@ -198,6 +198,141 @@ void fragment() {
 """)
 
 
+## In-world screen (watch, tablet, ship/bell displays, terminal): shows a SubViewport texture,
+## glows, with scanlines, a slight curve-darkening at the edges and a faint flicker.
+static func crt_screen() -> ShaderMaterial:
+	return _mat("crt_screen", """
+shader_type spatial;
+render_mode unshaded, cull_back;
+uniform sampler2D screen_tex : source_color, filter_linear;
+uniform float scanlines = 0.35;
+uniform float brightness = 1.0;
+void fragment() {
+	vec2 uv = UV;
+	vec3 c = texture(screen_tex, uv).rgb;
+	float sl = 0.5 + 0.5 * sin(uv.y * 520.0);
+	c *= 1.0 - scanlines * (1.0 - sl) * 0.6;
+	vec2 e = uv * (1.0 - uv);
+	float vig = clamp(pow(e.x * e.y * 18.0, 0.25), 0.0, 1.0);
+	c *= mix(0.55, 1.0, vig);
+	c *= 0.97 + 0.03 * sin(TIME * 37.0);
+	ALBEDO = c * brightness;
+}
+""")
+
+
+## Moray eel body: a straight tube (cross-section in VERTEX.xy, UV.x = 0 neck .. 1 tail) bent along
+## 25 world-space points sent every frame by Eel. Slimy, wet look.
+static func eel_body() -> ShaderMaterial:
+	return _mat("eel_body", """
+shader_type spatial;
+render_mode cull_disabled;
+uniform vec3 pts[25];
+varying vec2 skin_uv;
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float vnoise(vec2 p) {
+	vec2 i = floor(p);
+	vec2 f = fract(p);
+	f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+void vertex() {
+	skin_uv = vec2(UV.x * 64.0, atan(VERTEX.x, VERTEX.y) * 2.2);
+	float f = clamp(UV.x, 0.0, 1.0) * 24.0;
+	int i = min(int(floor(f)), 23);
+	float u = f - float(i);
+	vec3 p = mix(pts[i], pts[i + 1], u);
+	vec3 t0 = pts[min(i + 1, 24)] - pts[max(i - 1, 0)];
+	vec3 t1 = pts[min(i + 2, 24)] - pts[i];
+	vec3 T = normalize(mix(t0, t1, u) + vec3(0.0, 0.0, 1e-5));
+	vec3 up0 = abs(T.y) > 0.97 ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 1.0, 0.0);
+	vec3 B = normalize(cross(up0, T));
+	vec3 U = cross(T, B);
+	VERTEX = p + B * VERTEX.x + U * VERTEX.y;
+	NORMAL = normalize(B * NORMAL.x + U * NORMAL.y);
+}
+void fragment() {
+	// Moray mottling: dark blotches + a net of pale speckles over the vertex-colour base.
+	float big = vnoise(skin_uv * 0.55);
+	float spk = vnoise(skin_uv * 2.3 + 17.0);
+	vec3 c = COLOR.rgb;
+	c = mix(c, c * 0.35, smoothstep(0.55, 0.75, big));
+	c = mix(c, vec3(0.62, 0.58, 0.3), smoothstep(0.72, 0.8, spk) * 0.85);
+	ALBEDO = c;
+	ROUGHNESS = 0.42;
+	SPECULAR = 0.55;
+	float rim = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
+	EMISSION = vec3(0.04, 0.05, 0.02) * rim;
+}
+""")
+
+
+## GPU-animated fish school (see FishSchool). Each instance's custom data = (offset or home xyz, seed).
+static func fish_school() -> ShaderMaterial:
+	return _mat("fish_school", """
+shader_type spatial;
+global uniform vec3 fish_threat_a;
+global uniform vec3 fish_threat_b;
+uniform int mode = 0;
+uniform vec3 home;
+uniform vec2 path_r = vec2(12.0, 10.0);
+uniform float path_speed = 0.1;
+uniform float phase0 = 0.0;
+uniform float fish_scale = 1.0;
+uniform float res_radius = 1.0;
+uniform float wiggle = 0.045;
+
+vec3 flee(vec3 p, vec3 t) {
+	vec3 d = p - t;
+	float dist = max(length(d), 0.01);
+	return d / dist * max(0.0, 5.0 - dist) * 1.3;
+}
+
+void vertex() {
+	float seed = INSTANCE_CUSTOM.w;
+	vec3 pos;
+	vec3 fwd;
+	if (mode == 0) {
+		float dirs = sign(path_speed);
+		float a = TIME * path_speed + phase0 - seed * 0.12 * dirs;
+		vec3 c = home + vec3(cos(a) * path_r.x, sin(a * 2.0) * 1.5, sin(a) * path_r.y);
+		fwd = normalize(vec3(-sin(a) * path_r.x, 3.0 * cos(2.0 * a), cos(a) * path_r.y) * dirs);
+		float ph = seed * 6.2831;
+		pos = c + INSTANCE_CUSTOM.xyz + vec3(sin(TIME * 1.3 + ph), 0.5 * sin(TIME * 0.9 + ph * 2.0), cos(TIME * 1.1 + ph)) * 0.35;
+	} else {
+		float r = mix(0.5, 1.6, fract(seed * 7.31)) * res_radius;
+		float spd = mix(0.6, 1.4, fract(seed * 3.7)) / res_radius * (fract(seed * 11.3) < 0.5 ? 1.0 : -1.0);
+		float ang = TIME * spd + seed * 6.2831;
+		pos = INSTANCE_CUSTOM.xyz + vec3(cos(ang) * r, sin(TIME * 0.9 + seed * 6.2831) * 0.25, sin(ang) * r);
+		fwd = normalize(vec3(-sin(ang), 0.0, cos(ang)) * sign(spd));
+	}
+	vec3 push = flee(pos, fish_threat_a) + flee(pos, fish_threat_b);
+	pos += push;
+	float pk = clamp(length(push) * 0.35, 0.0, 0.85);
+	if (pk > 0.0) {
+		fwd = normalize(mix(fwd, normalize(push), pk));
+	}
+	fwd.y = clamp(fwd.y, -0.6, 0.6);
+	fwd = normalize(fwd);
+	vec3 bz = -fwd;
+	vec3 bx = normalize(cross(vec3(0.0, 1.0, 0.0), bz));
+	vec3 by = cross(bz, bx);
+	vec3 v = VERTEX;
+	float spd2 = 9.0 + fract(seed * 5.1) * 9.0 + pk * 12.0;
+	float t = clamp(v.z * 3.5 + 0.35, 0.0, 1.0);
+	v.x += sin(TIME * spd2 + seed * 6.2831 - v.z * 14.0) * wiggle * t;
+	v *= fish_scale;
+	VERTEX = bx * v.x + by * v.y + bz * v.z + pos;
+	NORMAL = normalize(bx * NORMAL.x + by * NORMAL.y + bz * NORMAL.z);
+}
+void fragment() {
+	ALBEDO = COLOR.rgb;
+	ROUGHNESS = 0.35;
+	SPECULAR = 0.65;
+}
+""")
+
+
 static func ray_wings() -> ShaderMaterial:
 	return _mat("ray", """
 shader_type spatial;

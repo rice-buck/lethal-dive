@@ -6,25 +6,17 @@ extends CanvasLayer
 var world: World
 var root: Control
 
-var _stats: Label
-var _depth: Label
-var _o2_bar: ProgressBar
-var _o2_label: Label
-var _hp_bar: ProgressBar
-var _hp_label: Label
-var _carry: Label
-var _bell_panel: PanelContainer
-var _bell_label: Label
+var _stam_back: ColorRect
+var _stam_fill: ColorRect
+var _hurt: ColorRect
+var _hurt_mat: ShaderMaterial
+const STAM_W := 520.0
 var _prompt: Label
 var _toasts: VBoxContainer
 var _banner: VBoxContainer
 var _banner_title: Label
 var _banner_sub: Label
 var _banner_tween: Tween
-var _slot_panels: Array = []
-var _slot_labels: Array = []
-var _style_slot: StyleBoxFlat
-var _style_slot_sel: StyleBoxFlat
 var _drown: ColorRect
 var _death: VBoxContainer
 var _death_cause: Label
@@ -36,7 +28,6 @@ var _zone_box: VBoxContainer
 var _zone_label: Label
 var _zone_tween: Tween
 var _cross: ColorRect
-var _o2_fill: StyleBoxFlat
 var _t := 0.0
 
 var _modal: Control = null
@@ -56,13 +47,12 @@ func setup(w: World) -> void:
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(root)
 
-	_style_slot = _box_style(Color(0, 0, 0, 0.45), Color(1, 1, 1, 0.15))
-	_style_slot_sel = _box_style(Color(0.1, 0.25, 0.3, 0.75), Color(0.5, 1.0, 0.9, 0.9))
-
+	# Deliberately minimal (Lethal Company style): no health bar, no air bar, no hotbar. Air and depth
+	# live on your dive watch (hold V), scrap on the scanner tablet (hold Q), run stats on the retro
+	# screens in the wheelhouse and the bell. On screen: crosshair, prompts, a stamina line, and the
+	# screen edges going red when you're badly hurt.
 	_build_top_left()
-	_build_vitals()
-	_build_hotbar()
-	_build_bell_panel()
+	_build_stamina()
 	_build_center()
 	_build_overlays()
 
@@ -128,8 +118,6 @@ func _bar(parent: Node, color: Color) -> ProgressBar:
 # ------------------------------------------------------------------ build
 
 func _build_top_left() -> void:
-	_stats = _label(root, "", 20)
-	_anchor(_stats, 0, 0, 24, 18)
 	_dev_flags = _label(root, "", 16, Color(1.0, 0.55, 0.2))
 	_anchor(_dev_flags, 0.5, 0, 0, 10, Control.GROW_DIRECTION_BOTH)
 	_dev_flags.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -138,49 +126,28 @@ func _build_top_left() -> void:
 	_inspector.visible = false
 
 
-func _build_vitals() -> void:
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 4)
-	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	root.add_child(v)
-	_anchor(v, 0, 1, 24, -24, Control.GROW_DIRECTION_END, Control.GROW_DIRECTION_BEGIN)
-	_depth = _label(v, "", 20, Color(0.7, 0.9, 1.0))
-	_o2_label = _label(v, "", 16, Color(0.6, 0.85, 1.0))
-	_o2_bar = _bar(v, Color(0.3, 0.7, 1.0))
-	_o2_fill = _o2_bar.get_theme_stylebox("fill") as StyleBoxFlat
-	_hp_label = _label(v, "", 16, Color(1.0, 0.7, 0.7))
-	_hp_bar = _bar(v, Color(0.9, 0.25, 0.25))
-	_carry = _label(v, "", 16, Color(0.9, 0.9, 0.8))
-
-
-func _build_hotbar() -> void:
-	var h := HBoxContainer.new()
-	h.add_theme_constant_override("separation", 8)
-	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	root.add_child(h)
-	_anchor(h, 0.5, 1, 0, -24, Control.GROW_DIRECTION_BOTH, Control.GROW_DIRECTION_BEGIN)
-	for i in Balance.INVENTORY_SLOTS:
-		var p := PanelContainer.new()
-		p.custom_minimum_size = Vector2(150, 52)
-		p.add_theme_stylebox_override("panel", _style_slot)
-		p.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		h.add_child(p)
-		var l := _label(p, "", 15)
-		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		_slot_panels.append(p)
-		_slot_labels.append(l)
-
-
-func _build_bell_panel() -> void:
-	_bell_panel = PanelContainer.new()
-	_bell_panel.add_theme_stylebox_override("panel", _box_style(Color(0.05, 0.05, 0.0, 0.55), Color(0.95, 0.75, 0.1, 0.8)))
-	_bell_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	root.add_child(_bell_panel)
-	_anchor(_bell_panel, 1, 0, -24, 18, Control.GROW_DIRECTION_BEGIN)
-	_bell_label = _label(_bell_panel, "", 18, Color(1.0, 0.9, 0.55))
-	_bell_panel.visible = false
+func _build_stamina() -> void:
+	# A long, thin line at the bottom middle. Hidden while full, fades in when you sprint.
+	_stam_back = ColorRect.new()
+	_stam_back.color = Color(1, 1, 1, 0.14)
+	_stam_back.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(_stam_back)
+	_stam_back.anchor_left = 0.5
+	_stam_back.anchor_right = 0.5
+	_stam_back.anchor_top = 1.0
+	_stam_back.anchor_bottom = 1.0
+	_stam_back.offset_left = -STAM_W * 0.5
+	_stam_back.offset_right = STAM_W * 0.5
+	_stam_back.offset_top = -34
+	_stam_back.offset_bottom = -31
+	_stam_fill = ColorRect.new()
+	_stam_fill.color = Color(0.92, 0.97, 1.0, 0.9)
+	_stam_fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_stam_back.add_child(_stam_fill)
+	_stam_fill.anchor_left = 0.5
+	_stam_fill.anchor_right = 0.5
+	_stam_fill.anchor_bottom = 1.0
+	_stam_back.modulate.a = 0.0
 
 
 func _build_center() -> void:
@@ -237,6 +204,24 @@ func _build_overlays() -> void:
 	_drown.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.add_child(_drown)
 	root.move_child(_drown, 0)
+	_hurt = ColorRect.new()
+	_hurt.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hurt.set_anchors_preset(Control.PRESET_FULL_RECT)
+	var sh := Shader.new()
+	sh.code = """
+shader_type canvas_item;
+uniform float amount = 0.0;
+void fragment() {
+	vec2 d = UV - 0.5;
+	float v = smoothstep(0.25, 0.75, length(d * vec2(1.25, 1.0)));
+	COLOR = vec4(0.55, 0.0, 0.02, v * amount);
+}
+"""
+	_hurt_mat = ShaderMaterial.new()
+	_hurt_mat.shader = sh
+	_hurt.material = _hurt_mat
+	root.add_child(_hurt)
+	root.move_child(_hurt, 0)
 
 	_death = VBoxContainer.new()
 	_death.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -268,57 +253,19 @@ func _process(delta: float) -> void:
 	_t += delta
 	var p := world.player
 
-	var cargo_n := world.boat.get_cargo_items().size() + world.boat.get_loose_items().size()
-	_stats.text = "%s\nDive %d / %d   (%s)\nQuota  $%d / $%d\nWallet $%d\nCargo  %d item(s)" % [
-		world.location.display_name.to_upper(),
-		mini(GameState.dives_done + (1 if GameState.dive_active else 0), Balance.DIVES_PER_QUOTA), Balance.DIVES_PER_QUOTA,
-		"QUOTA DUE" if GameState.is_quota_due() else "%d left" % GameState.dives_left(),
-		GameState.sold_this_cycle, GameState.quota, GameState.money, cargo_n]
+	# Stamina line.
+	var st := clampf(p.stamina, 0.0, 1.0)
+	var show := st < 0.999
+	_stam_back.modulate.a = move_toward(_stam_back.modulate.a, 1.0 if show else 0.0, delta * (4.0 if show else 1.5))
+	_stam_fill.offset_left = -STAM_W * 0.5 * st
+	_stam_fill.offset_right = STAM_W * 0.5 * st
+	_stam_fill.color = Color(1.0, 0.45, 0.35, 0.9) if p.is_exhausted() else Color(0.92, 0.97, 1.0, 0.9)
 
-	var depth := maxf(Balance.WATER_Y - p.head.global_position.y, 0.0)
-	_depth.text = "Depth  %.1f m" % depth if depth > 0.05 else "Surface"
-	_o2_bar.value = p.oxygen / p.max_oxygen
-	if _o2_fill != null:
-		var low := p.oxygen < 60.0 and p.head_under
-		var pulse := 0.5 + 0.5 * sin(_t * 8.0)
-		_o2_fill.bg_color = Color(1.0, 0.3, 0.25).lerp(Color(1.0, 0.6, 0.2), pulse) if low else Color(0.3, 0.7, 1.0)
-	var breathing := ""
-	if p.in_air_pocket and not world.bell.is_docked():
-		breathing = "   (bell air)"
-	elif not p.head_under:
-		breathing = "   (breathing air)"
-	_o2_label.text = "O₂  %s%s" % [Balance.fmt_time(p.oxygen), breathing]
-	_hp_bar.value = p.health / Balance.MAX_HEALTH
-	_hp_label.text = "Health  %d" % int(ceilf(p.health))
-	var w := p.total_weight()
-	_carry.text = "Carrying %.0f lb  (speed %d%%)" % [w, int(p.speed_factor() * 100.0)] if w > 0.0 else ""
-
-	for i in _slot_labels.size():
-		var it := p.slots[i] as Item
-		var l: Label = _slot_labels[i]
-		var txt := "%d  —" % (i + 1)
-		if it != null:
-			txt = "%d  %s" % [i + 1, it.display_name]
-			if it.two_handed:
-				txt += " (2H)"
-		l.text = txt
-		var panel: PanelContainer = _slot_panels[i]
-		panel.add_theme_stylebox_override("panel", _style_slot_sel if i == p.selected else _style_slot)
-
-	var bell := world.bell
-	_bell_panel.visible = not bell.is_docked()
-	if _bell_panel.visible:
-		var state_txt := "ON THE BOTTOM"
-		match bell.bell_state:
-			DivingBell.BellState.DESCENDING:
-				state_txt = "▼ DESCENDING"
-			DivingBell.BellState.ASCENDING:
-				state_txt = "▲ ASCENDING"
-		var dist := bell.global_position.distance_to(p.global_position)
-		_bell_label.text = "DIVING BELL — %s\nAir  %s\nLoad  %d / %d\n%s" % [
-			state_txt, Balance.fmt_time(bell.air), bell.used_volume, Balance.BELL_CAPACITY,
-			"You're inside" if p.in_air_pocket else "Distance  %d m" % int(dist)]
-		_bell_label.add_theme_color_override("font_color", Color(1.0, 0.35, 0.3) if bell.air < 60.0 else Color(1.0, 0.9, 0.55))
+	# Badly hurt: red creeping in from the edges, with a slow pulse. No numbers anywhere.
+	var hurt := 0.0
+	if p.health < Balance.LOW_HEALTH and not p.dead:
+		hurt = lerpf(0.45, 0.8, 1.0 - p.health / Balance.LOW_HEALTH) * (0.85 + 0.15 * sin(_t * 3.0))
+	_hurt_mat.set_shader_parameter("amount", hurt)
 
 	_prompt.text = "" if GameState.is_ui_locked() else p.get_prompt_text()
 	var big := _prompt.text != ""
@@ -468,6 +415,13 @@ func _button(parent: Node, text: String, cb: Callable) -> Button:
 	b.pressed.connect(cb)
 	parent.add_child(b)
 	return b
+
+
+func open_terminal(w: World) -> void:
+	var t := TerminalUI.new()
+	t.setup(w)
+	t.closed.connect(close_modal)
+	_open_modal(t)
 
 
 func show_info(title: String, text: String) -> void:

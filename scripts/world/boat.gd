@@ -398,9 +398,7 @@ func _build_cabin() -> void:
 	# Terminal (shop in Phase 5): desk + CRT.
 	var tx := -CABIN_HALF_W + 0.5
 	_paint.box(Vector3(0.8, 1.0, 1.4), _xf(Vector3(tx, DECK_Y + 0.5, -7.5)), Color(0.3, 0.3, 0.32))
-	_paint.box(Vector3(0.55, 0.5, 0.6), _xf(Vector3(tx - 0.05, DECK_Y + 1.27, -7.5)), Color(0.78, 0.76, 0.68))
-	Geo.box(self, Vector3(0.02, 0.36, 0.46), Vector3(tx + 0.23, DECK_Y + 1.28, -7.5), Color(0.15, 1.0, 0.5), false, Vector3.ZERO, false, 1.8)
-	_paint.box(Vector3(0.25, 0.03, 0.55), _xf(Vector3(tx + 0.25, DECK_Y + 1.02, -7.5)), Color(0.75, 0.73, 0.66))
+	_build_terminal_computer(tx)
 	Interactable.make(self, Vector3(1.0, 1.3, 1.5), Vector3(-CABIN_HALF_W + 0.8, DECK_Y + 1.1, -7.5), "E: Use ship terminal",
 		world.open_terminal, Callable(), "Ship terminal")
 	# Chart table + quota board.
@@ -408,9 +406,7 @@ func _build_cabin() -> void:
 	_paint.box(Vector3(0.9, 0.95, 1.3), _xf(Vector3(chx, DECK_Y + 0.47, -7.5)), Color(0.45, 0.32, 0.2))
 	_paint.box(Vector3(0.7, 0.01, 1.0), _xf(Vector3(chx, DECK_Y + 0.955, -7.5), Vector3(0, 8, 0)), Color(0.92, 0.88, 0.75))
 	_paint.cylinder(0.05, 0.045, 0.1, _xf(Vector3(chx - 0.2, DECK_Y + 1.0, -7.0)), Color(0.95, 0.95, 0.92), 10)
-	_paint.box(Vector3(0.04, 0.9, 1.5), _xf(Vector3(CABIN_HALF_W - 0.09, DECK_Y + 1.95, -7.5)), Color(0.95, 0.95, 0.93))
-	_board = Geo.label(self, "", Vector3(CABIN_HALF_W - 0.12, DECK_Y + 1.95, -7.5), 34, Color(0.1, 0.12, 0.25), Vector3(0, -90, 0), 0.004)
-	_board.outline_size = 0
+	_build_status_screen()
 	var lamp := OmniLight3D.new()
 	lamp.light_color = Color(1.0, 0.88, 0.7)
 	lamp.omni_range = 7.0
@@ -418,6 +414,61 @@ func _build_cabin() -> void:
 	lamp.position = Vector3(0, DECK_Y + CABIN_H - 0.3, cmid)
 	add_child(lamp)
 	_paint.cylinder(0.15, 0.2, 0.12, _xf(Vector3(0, DECK_Y + CABIN_H - 0.12, cmid)), Color(0.95, 0.9, 0.7), 10)
+
+
+## A chunky late-80s computer: CRT monitor on a base unit with a floppy drive, beige keyboard.
+func _build_terminal_computer(tx: float) -> void:
+	var beige := Color(0.8, 0.77, 0.68)
+	var k := MeshKit.new()
+	var z := -7.5
+	var y0 := DECK_Y + 1.0
+	k.box(Vector3(0.5, 0.14, 0.62), _xf(Vector3(tx - 0.02, y0 + 0.07, z)), beige)                     # base unit
+	k.box(Vector3(0.01, 0.025, 0.22), _xf(Vector3(tx + 0.23, y0 + 0.08, z - 0.14)), Color(0.1, 0.1, 0.1))  # floppy slot
+	k.box(Vector3(0.012, 0.02, 0.02), _xf(Vector3(tx + 0.235, y0 + 0.08, z + 0.2)), Color(0.9, 0.2, 0.1))   # HDD LED
+	k.box(Vector3(0.44, 0.44, 0.5), _xf(Vector3(tx - 0.02, y0 + 0.37, z)), beige)                        # CRT body
+	k.box(Vector3(0.3, 0.32, 0.4), _xf(Vector3(tx - 0.24, y0 + 0.36, z)), beige.darkened(0.08))          # tube back
+	k.box(Vector3(0.04, 0.46, 0.52), _xf(Vector3(tx + 0.2, y0 + 0.37, z)), beige.lightened(0.05))        # bezel
+	k.box(Vector3(0.04, 0.05, 0.1), _xf(Vector3(tx + 0.21, y0 + 0.17, z + 0.18)), Color(0.55, 0.52, 0.45))  # badge
+	# Keyboard with key rows.
+	k.box(Vector3(0.22, 0.035, 0.52), _xf(Vector3(tx + 0.4, y0 + 0.02, z), Vector3(0, 0, -6)), beige)
+	for row in 4:
+		for col in 12:
+			k.box(Vector3(0.03, 0.016, 0.032), _xf(Vector3(tx + 0.32 + row * 0.042, y0 + 0.045 - row * 0.004, z - 0.23 + col * 0.042)), Color(0.62, 0.6, 0.53) if (row + col) % 5 else Color(0.5, 0.48, 0.42))
+	_add_mesh(k.commit(), _std_mat(0.7, 0.0), "TerminalComputer")
+	var ui := StatusScreen.new()
+	ui.setup(world, "term")
+	var sc := Retro.screen(self, Vector2i(320, 240), ui, 0.5)
+	var q := Retro.quad(0.42, 0.32, sc[1])
+	q.transform = Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(tx + 0.221, y0 + 0.38, z))
+	add_child(q)
+
+
+## The big retro status CRT hanging from the wheelhouse ceiling, facing you as you walk in.
+func _build_status_screen() -> void:
+	var sz := Vector2(1.5, 0.78)
+	var pos := Vector3(0, DECK_Y + CABIN_H - 0.62, BOW_Z + 1.05)
+	var tilt := Basis(Vector3.RIGHT, deg_to_rad(-14.0))
+	var k := MeshKit.new()
+	var beige := Color(0.78, 0.75, 0.66)
+	k.box(Vector3(sz.x + 0.16, sz.y + 0.16, 0.12), Transform3D(tilt, pos + tilt * Vector3(0, 0, -0.07)), beige)
+	k.box(Vector3(sz.x - 0.2, sz.y - 0.2, 0.42), Transform3D(tilt, pos + tilt * Vector3(0, 0, -0.32)), beige.darkened(0.1))   # tube housing
+	k.box(Vector3(0.18, 0.05, 0.05), Transform3D(tilt, pos + tilt * Vector3(sz.x * 0.5 - 0.12, -sz.y * 0.5 - 0.05, 0.0)), Color(0.15, 0.15, 0.15))
+	k.box(Vector3(0.04, 0.04, 0.012), Transform3D(tilt, pos + tilt * Vector3(sz.x * 0.5 - 0.3, -sz.y * 0.5 - 0.045, 0.0)), Color(0.2, 1.0, 0.3))   # power LED
+	for sx in [-0.5, 0.5]:
+		k.rod(pos + Vector3(float(sx), 0.25, -0.3), Vector3(float(sx), DECK_Y + CABIN_H, pos.z - 0.3), 0.025, 0.025, Color(0.25, 0.25, 0.27), 5)
+	_add_mesh(k.commit(), _std_mat(0.6, 0.0), "StatusMonitor")
+	var ui := StatusScreen.new()
+	ui.setup(world, "ship")
+	var sc := Retro.screen(self, Vector2i(640, 330), ui, 0.45)
+	var q := Retro.quad(sz.x, sz.y, sc[1])
+	q.transform = Transform3D(tilt, pos + tilt * Vector3(0, 0, -0.005))
+	add_child(q)
+	var glow := OmniLight3D.new()
+	glow.light_color = Color(0.35, 1.0, 0.55)
+	glow.light_energy = 0.35
+	glow.omni_range = 2.5
+	glow.position = pos + Vector3(0, -0.3, 0.6)
+	add_child(glow)
 
 
 func _glass_mat() -> StandardMaterial3D:

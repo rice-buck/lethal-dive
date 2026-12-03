@@ -11,6 +11,11 @@ func wait(sec: float) -> void:
 	await get_tree().create_timer(sec, true, false, true).timeout
 
 
+func frames(n: int) -> void:
+	for i in n:
+		await get_tree().process_frame
+
+
 func shot(name: String) -> void:
 	await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_png(out_dir + "/" + name + ".png")
@@ -59,6 +64,32 @@ func _ready() -> void:
 		get_tree().quit()
 		return
 
+	if set_name == "all" or set_name == "screens":
+		# Wheelhouse status CRT, the terminal computer, the terminal UI, the bell's little screen.
+		look(Vector3(0.3, Boat.DECK_Y, -6.0), Vector3(0, Boat.DECK_Y + 2.0, -10.0))
+		await frames(25)
+		await shot("20_wheelhouse_screen")
+		look(Vector3(-1.2, Boat.DECK_Y, -7.3), Vector3(-2.5, Boat.DECK_Y + 1.35, -7.5))
+		await frames(25)
+		await shot("21_terminal_computer")
+		main.hud.visible = true
+		w.open_terminal()
+		await frames(5)
+		var term := main.hud._modal as TerminalUI
+		term._on_submit("store")
+		await frames(30)
+		await shot("22_terminal_ui")
+		term.closed.emit()
+		main.hud.visible = false
+		w.dev_teleport("bell")
+		var bz := w.bell.global_position
+		look(bz + Vector3(0, 0.0, -0.6), bz + Vector3(0, 2.2, 1.75))
+		await frames(25)
+		await shot("23_bell_screen")
+		if set_name == "screens":
+			get_tree().quit()
+			return
+
 	if set_name == "all" or set_name == "diver":
 		w.dev_give("dad_mug")
 		look(Vector3(-1.5, 1.6, 4.0), Vector3(0, 2.5, 12.9))
@@ -84,6 +115,12 @@ func _ready() -> void:
 			break
 	var reef := w.location as ReefSite
 
+	if set_name == "eel":
+		Dev.monsters = true
+		await _eel_shots(reef)
+		get_tree().quit()
+		return
+
 	if set_name == "all" or set_name == "diver":
 		var sp: Vector3 = reef.dev_zones()["Coral Maze"]
 		look(sp, sp + Vector3(0, -1.5, -10))
@@ -96,12 +133,31 @@ func _ready() -> void:
 		await wait(0.6)
 		await shot("34_swim_look_down")
 		w.player.velocity = Vector3.ZERO
+		w.player.head.rotation.x = -0.15
+		w.player._pitch = -0.15
+		await wait(1.2)
+		await shot("36_treading_water")
+		w.player.rig.force_watch = true
+		await frames(40)
+		await shot("37_watch")
+		w.player.rig.force_watch = false
+		w.player.rig.force_tablet = true
+		await frames(60)
+		await shot("38_tablet")
+		w.player.rig.force_tablet = false
 		w.player.set_physics_process(true)
+		main.hud.visible = true
+		Dev.god_mode = false
+		w.player.health = 12.0
+		w.player.stamina = 0.45
+		w.player._stam_delay = 5.0
+		await wait(0.6)
+		await shot("39_hud_hurt_stamina")
+		w.player.health = 100.0
+		Dev.god_mode = true
+		main.hud.visible = false
 		Dev.monsters = true
-		var e := reef._eels[0] as Eel
-		look(e.den_mouth + e.den_dir * 4.0 + Vector3(0, 0.6, 0), e.den_mouth - Vector3(0, 0.5, 0))
-		await wait(1.5)
-		await shot("35_eel_watching")
+		await _eel_shots(reef)
 		Dev.monsters = false
 
 	if set_name == "all" or set_name == "reef":
@@ -148,3 +204,30 @@ func _ready() -> void:
 			i += 1
 	print("SHOTS DONE")
 	get_tree().quit()
+
+
+## Side-on view of a moray den down the channel, then provoke it.
+func _eel_shots(reef: ReefSite) -> void:
+	var best: Eel = reef._eels[0]
+	var best_pos := Vector3.ZERO
+	var best_clear := -1.0
+	var space := w.get_world_3d().direct_space_state
+	for ee in reef._eels:
+		var e := ee as Eel
+		var side := e.den_dir.cross(Vector3.UP).normalized()
+		for sgn in [-1.0, 1.0]:
+			var cam := e.den_mouth + e.den_dir * 3.3 + side * 1.9 * float(sgn) + Vector3(0, 0.4, 0)
+			var q := PhysicsRayQueryParameters3D.create(cam, e.den_mouth + e.den_dir * 0.6, Layers.WORLD)
+			var hit := space.intersect_ray(q)
+			var clear := 1.0 if hit.is_empty() else (hit["position"] as Vector3).distance_to(cam) / 4.0
+			if clear > best_clear:
+				best_clear = clear
+				best = e
+				best_pos = cam
+	look(best_pos - Vector3(0, 1.55, 0), best.den_mouth + best.den_dir * 0.8 - Vector3(0, 1.45, 0))
+	await frames(14)
+	await shot("35_eel_watching")
+	best._anger = 1.0
+	best._cool = 0.0
+	await frames(3)
+	await shot("35b_eel_lunge")

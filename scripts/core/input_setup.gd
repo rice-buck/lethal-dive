@@ -12,6 +12,8 @@ static func ensure_actions() -> void:
 	_keys("sprint", [KEY_SHIFT])
 	_keys("interact", [KEY_E])
 	_keys("drop", [KEY_G])
+	_keys("watch", [KEY_V])                  # hold: look at your dive watch
+	_keys("tablet", [KEY_Q])                 # hold: look at the scanner tablet
 	_keys("slot_1", [KEY_1])
 	_keys("slot_2", [KEY_2])
 	_keys("slot_3", [KEY_3])

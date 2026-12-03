@@ -1,4 +1,4 @@
-# Lethal Dive — prototype (Phases 0–4)
+# Lethal Dive — prototype (Phases 0–4c)
 
 Lethal Company, but underwater. Dive from your boat in a diving bell, scavenge scrap off the seafloor,
 cram it into the bell, get back before the bell's air runs out, and sell at the shore to hit quota.
@@ -26,11 +26,13 @@ and copy the red error lines into the chat. That's all I need to fix it.
 | Move / look | W A S D + mouse |
 | Jump (on foot) / swim up | Space |
 | Swim down | C or Ctrl |
-| Sprint (burns O₂ faster underwater) | Shift |
+| Sprint (limited stamina; burns air faster underwater) | Shift |
 | Interact: pick up, lever, helm, terminal, merchant | E |
 | Drop (inside the bell = stow on the racks) | G |
 | Use item (light a flare) | Left click |
-| Scan for scrap | Right click |
+| **Dive watch** (depth, air left) | **Hold V** |
+| **Scanner tablet** (radar: where scrap is) | **Hold Q** |
+| Show name + value of scrap right next to you | Right click |
 | Inventory slots | 1–4 / mouse wheel |
 | Pause | Esc |
 | **Dev panel** | **` (backtick)** or F1 |
@@ -40,7 +42,7 @@ and copy the red error lines into the chat. That's all I need to fix it.
 
 1. **Boat** at the Coral Reef. Walk to the yellow **diving bell** at the stern and pull its **lever** (E).
 2. The bell sinks to the seafloor. The **bell's air reserve** (20 min) starts draining.
-3. Swim out, find scrap (right-click scans), carry it back. **Drop it inside the bell (G)** to stow it.
+3. Swim out, find scrap (hold Q for the radar, right-click next to it for its value), carry it back. **Drop it inside the bell (G)** to stow it.
    The bell holds 30 volume. Heavy items (toilet, ship's bell) are two-handed and make you sink.
 4. Standing inside the bell refills your tank, **but that spends bell air**.
 5. Pull the lever to surface. Loot is unloaded to the **cargo deck**. If the reserve hits 0,
@@ -51,6 +53,16 @@ and copy the red error lines into the chat. That's all I need to fix it.
 
 **Death:** you lose everything you were carrying plus everything in the bell from that dive.
 Cargo from earlier dives is safe. You respawn on the boat and the dive counts as used.
+
+**What's on screen:** almost nothing, like Lethal Company. A crosshair, prompts, and a thin stamina
+line at the bottom that appears when you sprint. There is no health bar: when you're badly hurt (under
+25) the edges of the screen go red. Your **air** (5 min tank) and **depth** are on the **dive watch** on
+your left wrist (hold V); it beeps when you're low. **Scrap** shows on the **scanner tablet** on your right
+forearm (hold Q): a sweep radar that pings and lights up a blip for each piece of scrap within 45 m
+(hollow = well above or below you, square = the bell). It never tells you what or how much: right-click
+when you're right next to something to see its name and value. Quota, dives, wallet and cargo are on the
+big retro screen in the **wheelhouse**; the bell has its own little screen for its air and load. The
+**ship terminal** is a typed command line (HELP, STATUS, STORE, BUY, SITES, BESTIARY, EXIT).
 
 **Flares:** take them from the red crate on deck (6 to start). Left-click to light; they burn forever.
 Hold one for a red light, or drop it to mark your path or light up an area.
@@ -84,10 +96,11 @@ gap under an overhang, or the bell. If it can't reach you for ~9 s it loses inte
 you leave a blood trail and it notices you from further away. You'll hear your heartbeat when it's
 interested in you.
 
-**Eels** live in dens in the coral walls (12 of them). When you get close (8 m) their eyes glow and
-they hiss: that's your warning. Come within about 3 m and they strike out and bite (20 damage), then
-pull back in. They never leave their den, so the counter is to **keep your distance** and pick another
-channel.
+**Giant morays** live in dens in the coral walls (12 of them). When you get within 8 m their head
+comes out, their eyes glow amber and they hiss: that's your warning. Hang around inside ~6 m and they
+get angrier; come within 3 m and they attack at once. A provoked moray's eyes go red and it surges up
+to **5 m** out of the hole after you and bites (20 damage), then pulls back in. They never leave the
+den, so the counter is to **keep your distance** and pick another channel.
 
 ## Dev / sandbox mode
 

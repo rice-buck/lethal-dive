@@ -120,9 +120,9 @@ func _cell_data(ci: Vector2i) -> Dictionary:
 	var center := Vector2((ci.x + r.randf_range(0.15, 0.85)) * VCELL, (ci.y + r.randf_range(0.15, 0.85)) * VCELL)
 	var roll := r.randf()
 	var kind := Cell.BLOCK
-	if roll < 0.13:
+	if roll < 0.055:
 		kind = Cell.PIT
-	elif roll < 0.25:
+	elif roll < 0.18:
 		kind = Cell.CLEARING
 	elif roll < 0.42:
 		kind = Cell.TALL
@@ -1014,7 +1014,7 @@ func _build_life() -> void:
 	]
 	var schools := 0
 	var tries := 0
-	while schools < 18 and tries < 400:
+	while schools < 48 and tries < 900:
 		tries += 1
 		var x := _layout.randf_range(-85.0, 85.0)
 		var z := _layout.randf_range(-85.0, 85.0)
@@ -1025,9 +1025,15 @@ func _build_life() -> void:
 		fs.path_speed = _layout.randf_range(0.07, 0.14) * (1.0 if _layout.randf() < 0.5 else -1.0)
 		fs.colors = palettes[schools % palettes.size()]
 		fs.variant = 1 if schools % 5 == 3 else 0
-		fs.fish_scale = _layout.randf_range(0.8, 1.2)
+		var small := schools % 3 == 0
+		fs.fish_scale = _layout.randf_range(0.5, 0.7) if small else _layout.randf_range(0.8, 1.2)
+		fs.spread = 1.6 if small else 2.4
+		if small:
+			fs.path_radius *= 0.6
+			fs.path_speed *= 1.6
 		add_child(fs)
-		fs.setup(world, _layout.randi_range(20, 34), Vector3(x, height_at(x, z) + _layout.randf_range(5.0, 9.0), z), 100 + schools)
+		var n := _layout.randi_range(40, 70) if small else _layout.randi_range(20, 34)
+		fs.setup(world, n, Vector3(x, height_at(x, z) + _layout.randf_range(2.5, 4.5) if small else height_at(x, z) + _layout.randf_range(5.0, 9.0), z), 100 + schools)
 		schools += 1
 	# Residents around coral heads + big lazy groupers.
 	var sets := [

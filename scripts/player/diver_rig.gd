@@ -34,6 +34,19 @@ var _walk := 0.0
 var _reach_t := 0.0
 var _tilt := 0.0
 var _lag := Vector2.ZERO
+var _watch_view: Node3D
+var _tablet_view: Node3D
+var _watch_vp: SubViewport
+var _tablet_vp: SubViewport
+var radar: RadarScreen
+var _watch_t := 0.0     # 0 = lowered, 1 = raised to your face
+var _tablet_t := 0.0
+var _tread := 0.0
+## What the player wants to look at this frame (set by Player from input).
+var want_watch := false
+var want_tablet := false
+var force_watch := false     # tests/screenshots
+var force_tablet := false
 
 
 func setup(p: Player) -> void:
@@ -63,7 +76,10 @@ func _limb(parent: Node3D, length: float, r0: float, r1: float, color: Color, cu
 	parent.add_child(mi)
 
 
-func _glove(parent: Node3D, mirror: float) -> void:
+## side: +1 right hand, -1 left hand. Glove space: fingers -Z, back of hand +Y, so a palm-down
+## right hand has its thumb on the inside (-X) and a left hand on +X.
+func _glove(parent: Node3D, side: float) -> MeshInstance3D:
+	var mirror := -side
 	var k := MeshKit.new()
 	k.sphere(0.05, Transform3D(Basis().scaled(Vector3(1.0, 0.55, 1.25)), Vector3(0, 0, -0.04)), GLOVE, 5, 10)
 	for f in 4:
@@ -75,6 +91,7 @@ func _glove(parent: Node3D, mirror: float) -> void:
 	mi.material_override = _mat
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(mi)
+	return mi
 
 
 func _arm(side: float) -> Array:
@@ -113,6 +130,87 @@ func _build_arms() -> void:
 	_hold_two.name = "HoldTwoHanded"
 	_hold_two.position = Vector3(0, -0.58, -0.95)
 	arms_root.add_child(_hold_two)
+	# Gear worn on the forearms (always visible): dive watch left, scanner tablet right.
+	var wk := MeshKit.new()
+	wk.box(Vector3(0.095, 0.016, 0.04), Transform3D(Basis(), Vector3(0, 0.04, -0.25)), Color(0.08, 0.08, 0.09))
+	wk.box(Vector3(0.045, 0.024, 0.045), Transform3D(Basis(), Vector3(0, 0.05, -0.25)), Color(0.15, 0.15, 0.16))
+	wk.box(Vector3(0.032, 0.004, 0.032), Transform3D(Basis(), Vector3(0, 0.0625, -0.25)), Retro.LCD_BG)
+	_gear(_l_elbow, wk)
+	var tk := MeshKit.new()
+	tk.box(Vector3(0.085, 0.02, 0.12), Transform3D(Basis(), Vector3(0, 0.05, -0.12)), Color(0.2, 0.22, 0.2))
+	tk.box(Vector3(0.065, 0.004, 0.085), Transform3D(Basis(), Vector3(0, 0.061, -0.12)), Color(0.04, 0.22, 0.1))
+	_gear(_r_elbow, tk)
+	_build_gadget_views()
+
+
+func _gear(parent: Node3D, k: MeshKit) -> void:
+	var mi := MeshInstance3D.new()
+	mi.mesh = k.commit()
+	mi.material_override = _mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(mi)
+
+
+## The "look at your wrist" views: a forearm brought up in front of the camera with the watch
+## (left, hold V) or the scanner tablet (right, hold Q) facing you. Screens are live SubViewports.
+func _build_gadget_views() -> void:
+	# --- watch (left forearm comes in from the lower left, hand points right) ---
+	_watch_view = Node3D.new()
+	_watch_view.name = "WatchView"
+	arms_root.add_child(_watch_view)
+	_view_forearm(_watch_view, Vector3(-0.42, -0.12, 0.12), -1.0)
+	var wk := MeshKit.new()
+	wk.box(Vector3(0.13, 0.05, 0.03), Transform3D(Basis(), Vector3(-0.035, 0, 0.032)), Color(0.07, 0.07, 0.08))  # strap
+	wk.cylinder(0.05, 0.05, 0.024, Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(-0.035, 0, 0.05)), Color(0.16, 0.16, 0.17), 16)
+	wk.torus(0.05, 0.007, Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(-0.035, 0, 0.062)), Color(0.85, 0.55, 0.1), 16, 6)
+	wk.box(Vector3(0.014, 0.012, 0.012), Transform3D(Basis(), Vector3(0.022, 0.0, 0.05)), Color(0.5, 0.5, 0.52))  # crown
+	_gear(_watch_view, wk)
+	var face := WatchFace.new()
+	face.setup(player)
+	var sc := Retro.screen(_watch_view, Vector2i(200, 200), face, 0.15)
+	_watch_vp = sc[0]
+	var q := Retro.quad(0.07, 0.07, sc[1])
+	q.position = Vector3(-0.035, 0, 0.0625)
+	_watch_view.add_child(q)
+	_watch_view.visible = false
+	_watch_vp.render_target_update_mode = SubViewport.UPDATE_ONCE   # warm up fonts now, not on first look
+
+	# --- tablet (right forearm comes in from the lower right, hand points left) ---
+	_tablet_view = Node3D.new()
+	_tablet_view.name = "TabletView"
+	arms_root.add_child(_tablet_view)
+	_view_forearm(_tablet_view, Vector3(0.5, -0.14, -0.06), 1.0)
+	var tk := MeshKit.new()
+	tk.box(Vector3(0.2, 0.15, 0.03), Transform3D(Basis(), Vector3(0.09, 0, 0.065)), Color(0.2, 0.22, 0.2))
+	tk.box(Vector3(0.21, 0.02, 0.034), Transform3D(Basis(), Vector3(0.09, 0.07, 0.065)), Color(0.12, 0.13, 0.12))
+	tk.box(Vector3(0.21, 0.02, 0.034), Transform3D(Basis(), Vector3(0.09, -0.07, 0.065)), Color(0.12, 0.13, 0.12))
+	tk.box(Vector3(0.012, 0.012, 0.01), Transform3D(Basis(), Vector3(0.175, 0.05, 0.083)), Color(0.9, 0.2, 0.1))  # LED
+	tk.rod(Vector3(0.0, 0.075, 0.06), Vector3(-0.02, 0.12, 0.06), 0.005, 0.004, Color(0.1, 0.1, 0.1), 5)        # antenna
+	tk.box(Vector3(0.06, 0.16, 0.06), Transform3D(Basis(), Vector3(0.09, 0, 0.025)), Color(0.07, 0.07, 0.08))  # strap
+	_gear(_tablet_view, tk)
+	radar = RadarScreen.new()
+	var sc2 := Retro.screen(_tablet_view, Vector2i(320, 220), radar, 0.4)
+	_tablet_vp = sc2[0]
+	radar.setup(player)
+	var q2 := Retro.quad(0.17, 0.117, sc2[1])
+	q2.position = Vector3(0.09, 0, 0.0815)
+	_tablet_view.add_child(q2)
+	_tablet_view.visible = false
+	_tablet_vp.render_target_update_mode = SubViewport.UPDATE_ONCE
+
+
+## A forearm from `elbow` to the wrist at the origin, plus a glove pointing on past the wrist.
+## side +1 = right arm, -1 = left. The back of the wrist faces the camera (+Z).
+func _view_forearm(parent: Node3D, elbow: Vector3, side: float) -> void:
+	var k := MeshKit.new()
+	k.rod(elbow, Vector3.ZERO, 0.052, 0.042, SUIT, 10)
+	var dir := -elbow.normalized()
+	k.cylinder(0.05, 0.05, 0.035, Transform3D(MeshKit.basis_y(dir), -dir * 0.03), ACCENT, 10)
+	_gear(parent, k)
+	var hand := Node3D.new()
+	hand.transform = Transform3D(Basis.looking_at(dir, Vector3.BACK), dir * 0.02)
+	parent.add_child(hand)
+	_glove(hand, side)
 
 
 func _build_body() -> void:
@@ -232,6 +330,13 @@ func _process(delta: float) -> void:
 		_stroke += delta * lerpf(1.2, 4.2, clampf(speed / 5.0, 0.0, 1.0))
 	var stroke := _stroke_pose(_stroke)
 	var lowered := [-1.3, 0.1, 0.25, 0.0]
+	# Treading water: arms down by your sides, forearms sculling in and out.
+	_tread += delta * 2.3
+	var sc := sin(_tread)
+	var tread := [-0.3 + 0.06 * sin(_tread * 2.0), 0.36, 1.0, 0.15 + 0.45 * sc]
+	var move := clampf((speed - 0.5) / 1.3, 0.0, 1.0)
+	if swimming:
+		stroke = _blend_pose(tread, stroke, move)
 	var idle_bob := sin(Time.get_ticks_msec() * 0.002) * 0.03
 	var r_pose: Array = lowered
 	var l_pose: Array = lowered
@@ -250,6 +355,7 @@ func _process(delta: float) -> void:
 		r_pose = [lerpf(float(r_pose[0]), 0.3, rr), lerpf(float(r_pose[1]), -0.15, rr), lerpf(float(r_pose[2]), 0.0, rr), lerpf(float(r_pose[3]), 0.0, rr)]
 	_apply_arm(_r_shoulder, _r_elbow, r_pose, -1.0, k)
 	_apply_arm(_l_shoulder, _l_elbow, l_pose, 1.0, k)
+	_update_gadgets(delta)
 
 	# --- body ---
 	var tilt_target := 0.0
@@ -304,3 +410,40 @@ func _apply_arm(shoulder: Node3D, elbow: Node3D, pose: Array, side: float, k: fl
 	var el := Vector3(float(pose[2]), -float(pose[3]) * side, 0.0)
 	shoulder.rotation = shoulder.rotation.lerp(sh, k)
 	elbow.rotation = elbow.rotation.lerp(el, k)
+
+
+
+func _blend_pose(a: Array, b: Array, t: float) -> Array:
+	return [lerpf(a[0], b[0], t), lerpf(a[1], b[1], t), lerpf(a[2], b[2], t), lerpf(a[3], b[3], t)]
+
+
+func _update_gadgets(delta: float) -> void:
+	_watch_t = move_toward(_watch_t, 1.0 if (want_watch or force_watch) else 0.0, delta * 5.0)
+	_tablet_t = move_toward(_tablet_t, 1.0 if (want_tablet or force_tablet) else 0.0, delta * 5.0)
+	_place_view(_watch_view, _watch_vp, _l_shoulder, _watch_t,
+		Transform3D(Basis.from_euler(Vector3(0.3, 0.32, 0.1)), Vector3(-0.03, -0.075, -0.3)),
+		Transform3D(Basis.from_euler(Vector3(-0.9, 0.3, 0.6)), Vector3(-0.3, -0.62, -0.18)))
+	_place_view(_tablet_view, _tablet_vp, _r_shoulder, _tablet_t,
+		Transform3D(Basis.from_euler(Vector3(0.32, -0.22, -0.06)), Vector3(-0.04, -0.07, -0.36)),
+		Transform3D(Basis.from_euler(Vector3(-0.9, -0.3, -0.6)), Vector3(0.32, -0.64, -0.2)))
+	if radar != null:
+		radar.active = _tablet_t > 0.6
+
+
+## Blend a gadget view between its lowered (off-screen) and raised transforms, hiding the normal
+## arm on that side while the view arm is up. Its screen only renders while visible.
+func _place_view(view: Node3D, vp: SubViewport, arm: Node3D, t: float, up: Transform3D, down: Transform3D) -> void:
+	var e := t * t * (3.0 - 2.0 * t)
+	view.visible = t > 0.001
+	arm.visible = t < 0.35
+	if not view.visible:
+		if vp.render_target_update_mode == SubViewport.UPDATE_ALWAYS:
+			vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
+		return
+	if vp.render_target_update_mode != SubViewport.UPDATE_ALWAYS:
+		vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	view.transform = down.interpolate_with(up, e)
+
+
+func gadget_raised() -> bool:
+	return _watch_t > 0.5 or _tablet_t > 0.5

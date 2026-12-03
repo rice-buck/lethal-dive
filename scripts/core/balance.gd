@@ -17,7 +17,16 @@ const QUOTA_FLAT_INCREASE := 60
 
 # --- Player ---
 const MAX_HEALTH := 100.0
-const TANK_SECONDS := 480.0          # starter tank: 8 minutes
+const TANK_SECONDS := 300.0          # starter tank: 5 minutes
+const TANK_MID_SECONDS := 450.0      # shop tank (Phase 5): 7.5 minutes
+const TANK_BIG_SECONDS := 570.0      # shop tank (Phase 5): 9.5 minutes
+# Stamina (sprinting). Full bar = this many seconds of sprint; refills after a short pause.
+const STAMINA_SPRINT_SECONDS := 6.0
+const STAMINA_REFILL_SECONDS := 5.0
+const STAMINA_REFILL_DELAY := 1.0
+const STAMINA_EXHAUSTED_UNTIL := 0.3  # when emptied, can't sprint again until it's back to 30%
+const LOW_HEALTH := 25.0              # below this the screen edges turn red (no health bar)
+const RADAR_RANGE := 45.0             # scanner tablet range (m)
 const SURFACE_REFILL_RATE := 120.0   # tank-seconds per second while standing on the boat / pier
 const DROWN_DPS := 12.0              # health lost per second with an empty tank
 const WALK_SPEED := 4.5
@@ -36,10 +45,10 @@ const NOCLIP_SPEED := 12.0
 const MOUSE_SENSITIVITY := 0.0025
 const INVENTORY_SLOTS := 4
 const INTERACT_RANGE := 2.6
-const SCAN_RANGE := 25.0
+const SCAN_RANGE := 10.0            # right-click: show the value of items this close
 const SCAN_SHOW_SECONDS := 5.0
 const SCAN_COOLDOWN := 1.5
-const O2_WARNINGS := [60.0, 20.0]
+const O2_WARNINGS := [120.0, 60.0, 20.0]
 
 # --- Future equipment hooks (Phase 5) ---
 const FLIPPERS_SPEED_BONUS := 0.20
@@ -90,7 +99,16 @@ const PLAYER_BLEED_HEALTH := 70.0
 
 # --- Eels (reef) ---
 const EEL_BITE_DAMAGE := 20.0
-const EEL_COOLDOWN := 3.0       # below this you leave a blood trail
+const EEL_COOLDOWN := 3.0
+const EEL_WATCH_RANGE := 8.0       # head comes out, eyes glow, hiss
+const EEL_PROVOKE_RANGE := 6.0     # hanging around inside this makes it angry...
+const EEL_PROVOKE_RATE := 0.6      # ...this fast (at point blank; ~2-3 s close up, never at 6 m)
+const EEL_STRIKE_RANGE := 3.0      # this close = instant attack
+const EEL_CHASE_RANGE := 5.0       # how far its jaws reach out of the den
+const EEL_CHASE_SPEED := 6.2       # faster than swimming, about sprint speed
+const EEL_LUNGE_SPEED := 11.0      # the first burst out of the hole
+const EEL_CHASE_TIME := 5.0
+const EEL_BITE_DISTANCE := 0.95
 
 
 static func next_quota(current: int, rng: RandomNumberGenerator) -> int:

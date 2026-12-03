@@ -6,7 +6,7 @@ extends RefCounted
 const RATE := 22050
 const ALL := ["amb_surface", "amb_under", "breath", "heartbeat", "sting", "bite", "bell_clank", "lever",
 	"winch", "pickup", "drop", "stow", "scan", "sell", "flare_ignite", "flare_loop", "splash", "warn",
-	"death", "step", "creak", "drone", "eel_hiss"]
+	"death", "step", "creak", "drone", "eel_hiss", "radar_ping", "watch_beep", "eel_lunge", "key_click", "crt_on"]
 
 static var _cache: Dictionary = {}
 static var _lowpass_idx := -1
@@ -116,6 +116,16 @@ static func _generate(id: String) -> AudioStreamWAV:
 			return _wav(_drone(rng), true)
 		"eel_hiss":
 			return _wav(_eel_hiss(rng), false)
+		"radar_ping":
+			return _wav(_tone_blip(1760.0, 0.22, 18.0), false)
+		"watch_beep":
+			return _wav(_watch_beep(), false)
+		"eel_lunge":
+			return _wav(_eel_lunge(rng), false)
+		"key_click":
+			return _wav(_key_click(rng), false)
+		"crt_on":
+			return _wav(_crt_on(rng), false)
 	return _wav(PackedFloat32Array([0.0, 0.0]), false)
 
 
@@ -448,3 +458,58 @@ static func _eel_hiss(rng: RandomNumberGenerator) -> PackedFloat32Array:
 		var env := minf(t * 12.0, 1.0) * exp(-t * 2.8)
 		d[i] = (hp * 0.6 * (0.7 + 0.3 * rattle) + sin(TAU * 95.0 * t) * 0.25 * rattle) * env
 	return _normalize(d, 0.6)
+
+
+
+static func _tone_blip(freq: float, dur: float, decay: float) -> PackedFloat32Array:
+	var d := _buf(dur)
+	for i in d.size():
+		var t := float(i) / RATE
+		d[i] = (sin(TAU * freq * t) * 0.8 + sin(TAU * freq * 2.0 * t) * 0.15) * exp(-t * decay) * minf(t * 400.0, 1.0)
+	return _normalize(d, 0.4)
+
+
+static func _watch_beep() -> PackedFloat32Array:
+	# Two short square-ish digital-watch beeps.
+	var d := _buf(0.32)
+	for i in d.size():
+		var t := float(i) / RATE
+		var on := (t < 0.08) or (t > 0.15 and t < 0.23)
+		d[i] = (signf(sin(TAU * 3100.0 * t)) * 0.35 + sin(TAU * 3100.0 * t) * 0.3) if on else 0.0
+	return _normalize(d, 0.3)
+
+
+static func _eel_lunge(rng: RandomNumberGenerator) -> PackedFloat32Array:
+	# Water whoosh + guttural snap.
+	var d := _buf(0.7)
+	var lp := 0.0
+	for i in d.size():
+		var t := float(i) / RATE
+		var w := rng.randf_range(-1.0, 1.0)
+		lp += (w - lp) * (0.08 + 0.25 * exp(-t * 6.0))
+		var whoosh := lp * minf(t * 20.0, 1.0) * exp(-t * 4.0) * 2.2
+		var growl := sin(TAU * (70.0 + 30.0 * sin(TAU * 13.0 * t)) * t) * 0.5 * exp(-t * 5.0)
+		var snap := 0.0
+		if t > 0.32 and t < 0.36:
+			snap = rng.randf_range(-1.0, 1.0) * (1.0 - (t - 0.32) / 0.04)
+		d[i] = whoosh + growl + snap
+	return _normalize(d, 0.7)
+
+
+static func _key_click(rng: RandomNumberGenerator) -> PackedFloat32Array:
+	var d := _buf(0.06)
+	for i in d.size():
+		var t := float(i) / RATE
+		d[i] = (rng.randf_range(-1.0, 1.0) * 0.6 + sin(TAU * 2200.0 * t) * 0.4) * exp(-t * 90.0)
+	return _normalize(d, 0.35)
+
+
+static func _crt_on(rng: RandomNumberGenerator) -> PackedFloat32Array:
+	# CRT power-on: thump + rising whine.
+	var d := _buf(0.8)
+	for i in d.size():
+		var t := float(i) / RATE
+		var thump := sin(TAU * 55.0 * t) * exp(-t * 14.0)
+		var whine := sin(TAU * (9000.0 + 6000.0 * t) * t) * 0.05 * minf(t * 3.0, 1.0) * exp(-t * 2.0)
+		d[i] = thump + whine + rng.randf_range(-1.0, 1.0) * 0.08 * exp(-t * 10.0)
+	return _normalize(d, 0.45)

@@ -10,14 +10,23 @@ Each phase ends with something playable for feedback.
 | 3. Scrap & economy | Item set, reef scrap spawns, scanning, shore + merchant, quota (3 dives), game over, death penalty | ✅ built |
 | 4. Coral reef + shark | Designed reef, shark AI, visual overhaul (boat, bell, items, water, caustics, god rays), animation, synthesized audio | ✅ built |
 | 4b. Reef feedback | Coral maze rebuild (Spine removed), eels, harder shark (chase + lunge), visible diver body + swimming arms, held items locked to view, floating labels removed | ✅ built |
-| 5. Shop & equipment | Terminal store, drone delivery to the pad, tanks (12/15 min), flippers (+20%), headlamps, spear gun, flares for sale | next |
+| 5. Shop & equipment | Terminal store, drone delivery to the pad, tanks (7.5/9.5 min), flippers (+20%), headlamps, spear gun, flares for sale | next |
 | 6. Shipwreck + haunted diver | Wreck interior with rooms, diver AI (search, spear gun, confined to wreck) | |
 | 7. The depths + octopus | Dark open map, octopus camouflage/ambush/grab, light as the counter | |
 | 8. Travel & balance | Map selection at the helm with travel costs, quota scaling, full-run tuning | |
 | 9. Horror polish | Audio (most important), real models, menus, saving | |
 | 10. Co-op (optional) | Networking, proximity voice | |
 
-## Feedback wanted after Phase 4b
+| 4c. HUD & gear | Watch (V) + scanner tablet (Q), stamina, no health/air bars, retro ship/bell screens + typed terminal, moray redesign, GPU fish schools, treading-water arms | ✅ built |
+
+## Feedback wanted after Phase 4c
+- Watch/tablet: easy to read? Radar range (45 m) and sweep speed OK?
+- Stamina: 6 s of sprint, refills in 5 s. Too stingy / too generous?
+- 5 min tank: too tight with the bell refills?
+- Morays: scary enough? Do they come out too far / too fast?
+- Terminal: do you like typing commands (Lethal Company style) for ordering in Phase 5?
+
+## Feedback wanted after Phase 4b (answered)
 - Shark: is the chase the right difficulty now? (`SHARK_CHASE_SPEED`, `SHARK_CHASE_SPEED_MAX`, `SHARK_CHASE_RAMP_TIME`)
 - Eels: is the warning (glowing eyes + hiss) readable? Reach (3 m) and bite (20) OK? Too many / too few dens?
 - Maze: density, channel width (`CH_HALF`), how lost you get. Is this the version to turn into random generation?

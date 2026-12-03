@@ -26,8 +26,22 @@ func _ready() -> void:
 	w.player.health = 100.0
 	await wait(1.0)
 	print("6 m:  ", e.get_inspect_text(), "  hp ", w.player.health)
-	w.player.teleport(e.den_mouth + e.den_dir * 2.2 - Vector3(0, 0.9, 0), 0.0)
+	w.player.teleport(e.den_mouth + e.den_dir * 2.2 - Vector3(0, 1.0, 0), 0.0)
 	await wait(1.2)
 	print("2 m:  ", e.get_inspect_text(), "  hp ", w.player.health)
-	print("RESULT eel bit=%s" % (w.player.health < 100.0))
+	var bit_close := w.player.health < 100.0
+	# Provoked from outside strike range: hang around 3.6 m out and it should come out after you.
+	var e2 := reef._eels[1] as Eel
+	w.player.teleport(e2.den_mouth + e2.den_dir * 3.6 + Vector3(0, 0.3, 0), 0.0)
+	w.player.health = 100.0
+	var seen := {}
+	var max_out := 0.0
+	for i in 40:
+		await wait(0.25)
+		seen[e2.get_inspect_text().split(" (")[0]] = true
+		max_out = maxf(max_out, e2._out_len)
+		if w.player.health < 100.0:
+			break
+	print("3.6 m: states=%s max_out=%.1f hp=%.0f" % [seen.keys(), max_out, w.player.health])
+	print("RESULT eel bit=%s  provoked-chase bit=%s" % [bit_close, w.player.health < 100.0])
 	get_tree().quit()

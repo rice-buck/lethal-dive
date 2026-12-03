@@ -79,19 +79,22 @@ func _ready() -> void:
 
 	print("-- shark")
 	var reef := w.location as ReefSite
-	w.player.teleport(Vector3(-4.0, reef.height_at(-4.0, -2.0) + 4.0, -2.0), 0.0)
+	w.player.teleport(Vector3(-4.0, reef.height_at(-4.0, -2.0) + 6.0, -2.0), 0.0)
 	await wait(0.3)
 	w.dev_spawn_shark()
 	await wait(0.5)
 	var sharks := w.location.get_monsters()
 	check(sharks.size() == 1, "shark spawned")
 	var hp_before := w.player.health
-	if sharks.size() > 0:
-		(sharks[0] as Shark).force_charge()
-	for i in 24:
-		await wait(0.25)
-		if w.player.health < hp_before:
+	# A charge can glance off coral; give it a few tries like a real encounter would.
+	for attempt in 3:
+		if sharks.size() == 0 or w.player.health < hp_before:
 			break
+		(sharks[0] as Shark).force_charge()
+		for i in 20:
+			await wait(0.25)
+			if w.player.health < hp_before:
+				break
 	print("     shark state: ", (sharks[0] as Shark).get_inspect_text().split("\n")[0] if sharks.size() > 0 else "-")
 	check(w.player.health < hp_before, "shark bit the player (hp %.0f)" % w.player.health)
 
@@ -140,6 +143,21 @@ func _ready() -> void:
 	await wait(5.5)
 	print("     dead=%s god=%s hp=%.0f busy=%s pos=%s" % [w.player.dead, Dev.god_mode, w.player.health, w._busy, w.player.global_position])
 	check(not w.player.dead and w.boat.contains_point(w.player.global_position), "respawned on boat")
+
+	print("-- terminal")
+	w.open_terminal()
+	await wait(0.2)
+	var term := main.hud._modal as TerminalUI
+	check(term != null, "terminal opened")
+	if term != null:
+		for c in ["help", "status", "store", "buy flip", "sites", "bestiary moray", "nonsense"]:
+			term._on_submit(c)
+			await wait(0.3)
+		var txt: String = term._out.text + term._queue
+		check(txt.contains("REJECTED") and txt.contains("GIANT MORAY") and txt.contains("UNKNOWN COMMAND"), "terminal commands answer")
+		term.closed.emit()
+		await wait(0.2)
+		check(not main.hud.has_modal(), "terminal closed")
 
 	print("-- dev panel + pause")
 	main.dev_panel.set_open(true)

@@ -1,0 +1,204 @@
+class_name TerminalUI
+extends Control
+## The ship terminal: a full-screen green-phosphor command line, Lethal Company style. You type
+## commands (HELP, STATUS, STORE, BUY <item>, SITES, BESTIARY [name], CLEAR, EXIT).
+## The store lists Phase 5 gear; ordering opens with drone deliveries in Phase 5.
+
+signal closed
+
+const STORE := [
+	["FLARES", "x3 red flares, burn forever", 20],
+	["FLIPPERS", "+20% swim speed", 60],
+	["HEADLAMP", "white beam, 25 m", 45],
+	["PRO HEADLAMP", "wide bright beam, 45 m", 110],
+	["TANK-75", "7.5 min tank", 140],
+	["TANK-95", "9.5 min tank", 260],
+	["SPEAR GUN", "3 spears, slow reload", 180],
+]
+
+var world: World
+var _out: Label
+var _cmd: LineEdit
+var _queue := ""          # text still being "typed" onto the screen
+var _type_t := 0.0
+var _scroll: ScrollContainer
+var _overlay_mat: ShaderMaterial
+
+
+func setup(w: World) -> void:
+	world = w
+	set_anchors_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_STOP
+	var dim := ColorRect.new()
+	dim.color = Color(0, 0, 0, 0.82)
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(dim)
+	# Beige monitor bezel.
+	var bezel := PanelContainer.new()
+	bezel.add_theme_stylebox_override("panel", _bezel_style())
+	bezel.anchor_left = 0.5
+	bezel.anchor_right = 0.5
+	bezel.anchor_top = 0.5
+	bezel.anchor_bottom = 0.5
+	bezel.offset_left = -560
+	bezel.offset_right = 560
+	bezel.offset_top = -360
+	bezel.offset_bottom = 360
+	add_child(bezel)
+	var screen := PanelContainer.new()
+	screen.add_theme_stylebox_override("panel", Retro.box(Retro.CRT_BG, Color(0.02, 0.02, 0.02), 6, 18))
+	screen.clip_contents = true
+	bezel.add_child(screen)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 6)
+	screen.add_child(v)
+	_scroll = ScrollContainer.new()
+	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
+	v.add_child(_scroll)
+	_out = Retro.label(_scroll, "", 22, Retro.PHOSPHOR)
+	_out.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_out.custom_minimum_size = Vector2(1040, 0)
+	var h := HBoxContainer.new()
+	v.add_child(h)
+	Retro.label(h, ">", 24, Retro.PHOSPHOR)
+	_cmd = LineEdit.new()
+	_cmd.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_cmd.add_theme_font_override("font", Retro.font())
+	_cmd.add_theme_font_size_override("font_size", 24)
+	_cmd.add_theme_color_override("font_color", Retro.PHOSPHOR)
+	_cmd.add_theme_color_override("caret_color", Retro.PHOSPHOR)
+	_cmd.add_theme_color_override("font_placeholder_color", Retro.PHOSPHOR_DIM)
+	var empty := StyleBoxEmpty.new()
+	_cmd.add_theme_stylebox_override("normal", empty)
+	_cmd.add_theme_stylebox_override("focus", empty)
+	_cmd.caret_blink = true
+	_cmd.placeholder_text = "type a command (HELP)"
+	_cmd.text_submitted.connect(_on_submit)
+	_cmd.text_changed.connect(func(_t: String) -> void: Sfx.play("key_click", self, -10.0, randf_range(0.9, 1.15)))
+	h.add_child(_cmd)
+	# Scanlines + vignette over the whole screen area.
+	var over := ColorRect.new()
+	over.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	over.set_anchors_preset(Control.PRESET_FULL_RECT)
+	var sh := Shader.new()
+	sh.code = """
+shader_type canvas_item;
+void fragment() {
+	float sl = 0.5 + 0.5 * sin(SCREEN_UV.y * 900.0);
+	vec2 e = UV * (1.0 - UV);
+	float vig = clamp(pow(e.x * e.y * 20.0, 0.3), 0.0, 1.0);
+	COLOR = vec4(0.0, 0.02, 0.0, (1.0 - sl) * 0.22 + (1.0 - vig) * 0.55);
+}
+"""
+	_overlay_mat = ShaderMaterial.new()
+	_overlay_mat.shader = sh
+	over.material = _overlay_mat
+	screen.add_child(over)
+	_print("MARLOW SALVAGE CO. - SHIPBOARD TERMINAL v2.3\n(C) 1987 MARLOW MARINE SYSTEMS\n\nMEMORY TEST ... 640K OK\nLINK TO DIVE BELL ... OK\n\n" + _status_text() + "\nType HELP for a list of commands.\n")
+
+
+func _ready() -> void:
+	Sfx.play("crt_on", self, -4.0)
+	_cmd.call_deferred("grab_focus")
+
+
+func _bezel_style() -> StyleBoxFlat:
+	var s := StyleBoxFlat.new()
+	s.bg_color = Color(0.74, 0.71, 0.62)
+	s.set_corner_radius_all(26)
+	s.content_margin_left = 34
+	s.content_margin_right = 34
+	s.content_margin_top = 30
+	s.content_margin_bottom = 46
+	s.border_color = Color(0.6, 0.57, 0.5)
+	s.set_border_width_all(4)
+	return s
+
+
+func _print(text: String) -> void:
+	_queue += text
+
+
+func _process(delta: float) -> void:
+	if _queue.is_empty():
+		return
+	# Teletype: a few characters per frame.
+	_type_t += delta
+	var n := mini(_queue.length(), maxi(1, int(_type_t * 900.0)))
+	_type_t = 0.0
+	_out.text += _queue.substr(0, n)
+	_queue = _queue.substr(n)
+	_scroll.set_deferred("scroll_vertical", 1000000)
+
+
+func _input(event: InputEvent) -> void:
+	if event.is_action_pressed("pause"):
+		get_viewport().set_input_as_handled()
+		closed.emit()
+
+
+func _on_submit(raw: String) -> void:
+	_cmd.text = ""
+	var cmd := raw.strip_edges().to_upper()
+	_queue = ""
+	_out.text += "\n> %s\n" % cmd
+	if cmd.is_empty():
+		return
+	var parts := cmd.split(" ", false)
+	var head := parts[0]
+	var rest := " ".join(parts.slice(1))
+	match head:
+		"HELP", "?":
+			_print("COMMANDS\n  STATUS          quota, dives, wallet, cargo\n  STORE           equipment for sale\n  BUY <ITEM>      order equipment by drone\n  SITES           dive sites\n  BESTIARY [NAME] what's down there\n  CLEAR           clear the screen\n  EXIT            log off (or Esc)\n")
+		"STATUS":
+			_print(_status_text())
+		"STORE":
+			var t := "EQUIPMENT CATALOGUE              WALLET $%d\n" % GameState.money
+			for it in STORE:
+				var row: Array = it
+				t += "  %-13s $%-5d %s\n" % [row[0], row[2], row[1]]
+			t += "\n** DRONE BAY OFFLINE - DELIVERIES START IN PHASE 5 **\n"
+			_print(t)
+		"BUY", "ORDER":
+			if rest.is_empty():
+				_print("BUY WHAT? Try STORE.\n")
+			else:
+				var found := ""
+				for it in STORE:
+					var row2: Array = it
+					if str(row2[0]).begins_with(rest):
+						found = row2[0]
+				if found.is_empty():
+					_print("NO SUCH ITEM: %s\n" % rest)
+				else:
+					Sfx.play("warn", self, -10.0)
+					_print("ORDER %s ... REJECTED\nDRONE BAY OFFLINE (Phase 5). You were not charged.\n" % found)
+		"SITES", "MOONS", "NAV":
+			_print("DIVE SITES\n  CORAL REEF      shallow   low risk     FREE   %s\n  SHIPWRECK       medium    the diver     ----   LOCKED\n  THE DEPTHS      deep      dark         ----   LOCKED\n" % ("<- HERE" if world.location.is_dive_site else ""))
+		"BESTIARY":
+			_print(_bestiary(rest))
+		"CLEAR", "CLS":
+			_out.text = ""
+		"EXIT", "QUIT", "LOGOFF", "BYE":
+			closed.emit()
+		_:
+			Sfx.play("warn", self, -14.0)
+			_print("UNKNOWN COMMAND: %s   (type HELP)\n" % head)
+
+
+func _status_text() -> String:
+	var cargo_n := world.boat.get_cargo_items().size() + world.boat.get_loose_items().size()
+	return "QUOTA #%d      $%d / $%d%s\nDIVES          %d of %d used\nWALLET         $%d\nCARGO          %d item(s), about $%d\nSITE           %s\n" % [
+		GameState.quotas_met + 1, GameState.sold_this_cycle, GameState.quota, "   ** DUE **" if GameState.is_quota_due() else "",
+		GameState.dives_done, Balance.DIVES_PER_QUOTA, GameState.money, cargo_n, world.boat.cargo_value(),
+		world.location.display_name.to_upper()]
+
+
+func _bestiary(which: String) -> String:
+	if which.begins_with("SHARK"):
+		return "REEF SHARK  (Carcharhinus sp.)\nPatrols the reef. Circles before it charges: when it stops,\nfaces you and thrashes its tail, it is coming. It will chase\na fleeing diver and it is faster than you.\nCOUNTER: get somewhere it cannot fit. Shelters, tight arches,\nthe bell. It smells blood from far away.\n"
+	if which.begins_with("EEL") or which.begins_with("MORAY"):
+		return "GIANT MORAY  (Gymnothorax sp.)\nLives in holes in the reef walls and never leaves them.\nGlowing eyes and a hiss mean you are too close. Linger and\nit WILL come out - up to 5 m - to bite.\nCOUNTER: keep your distance. Take another channel.\n"
+	return "BESTIARY - known species\n  SHARK\n  MORAY\nType BESTIARY <NAME>.\n"

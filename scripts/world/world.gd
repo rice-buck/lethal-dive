@@ -66,7 +66,9 @@ func begin() -> void:
 	await get_tree().create_timer(2.5).timeout
 	GameState.toast("Drop loot (G) inside the bell to stow it. Get back before the bell's air runs out.", 6.0)
 	await get_tree().create_timer(2.5).timeout
-	GameState.toast("Right-click to scan for scrap. Grab flares from the red crate on deck.", 6.0)
+	GameState.toast("Hold V to check your dive watch (air, depth). Hold Q for the scrap radar. Right-click next to scrap to see its value.", 7.0)
+	await get_tree().create_timer(2.5).timeout
+	GameState.toast("Quota and cargo are on the screen in the wheelhouse. Flares are in the red crate on deck.", 6.0)
 
 
 # ------------------------------------------------------------------ build
@@ -300,12 +302,7 @@ func trigger_game_over() -> void:
 # ------------------------------------------------------------------ boat stations
 
 func open_terminal(_p: Node = null) -> void:
-	var cargo_n := boat.get_cargo_items().size() + boat.get_loose_items().size()
-	var text := "QUOTA          $%d / $%d\nDIVES USED     %d / %d\nWALLET         $%d\nCARGO          %d item(s), $%d\nLOCATION       %s\n\n" % [
-		GameState.sold_this_cycle, GameState.quota, GameState.dives_done, Balance.DIVES_PER_QUOTA,
-		GameState.money, cargo_n, boat.cargo_value(), location.display_name]
-	text += "STORE: offline — equipment ordering and drone deliveries arrive in Phase 5.\nNAVIGATION: more dive sites arrive in Phase 8."
-	hud.show_info("SHIP TERMINAL", text)
+	hud.open_terminal(self)
 
 
 func flare_prompt(_p: Node = null) -> String:

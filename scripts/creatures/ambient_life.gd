@@ -75,6 +75,15 @@ func add_crab(pos: Vector3, site: Location) -> void:
 
 func _process(delta: float) -> void:
 	_t += delta
+	# Fish scatter from the diver and the nearest monster (read by every school's shader).
+	var wv := get_parent() as Location
+	if wv != null and wv.world != null and wv.world.player != null:
+		var ta := wv.world.player.global_position + Vector3(0, 1.0, 0)
+		var tb := Vector3(0, -999, 0)
+		var pts := wv.get_threat_points()
+		if not pts.is_empty():
+			tb = pts[0]
+		FishSchool.set_threats(ta, tb)
 	for tu in _turtles:
 		var mi: MeshInstance3D = tu[0]
 		var c: Vector3 = tu[1]
@@ -85,7 +94,7 @@ func _process(delta: float) -> void:
 		var pos := c + Vector3(cos(a) * rad, sin(a * 0.7) * 1.5, sin(a) * rad)
 		var a2 := a + 0.02
 		var ahead := c + Vector3(cos(a2) * rad, sin(a2 * 0.7) * 1.5, sin(a2) * rad)
-		mi.global_transform = Transform3D(Basis.looking_at((ahead - pos).normalized(), Vector3.UP), pos)
+		mi.global_transform = Transform3D(Basis.looking_at((ahead - pos).normalized(), Vector3.UP, true), pos)
 	for cr in _crabs:
 		var mi: MeshInstance3D = cr[0]
 		var o: Vector3 = cr[1]
@@ -110,7 +119,7 @@ func _process(delta: float) -> void:
 		var ahead := c + Vector3(cos(a2) * rad, sin(a2 * 0.5) * 2.0, sin(a2) * rad)
 		var dir := (ahead - pos).normalized()
 		var bank := -0.25 * signf(spd)
-		mi.global_transform = Transform3D(Basis.looking_at(dir, Vector3.UP) * Basis(Vector3.FORWARD, bank), pos)
+		mi.global_transform = Transform3D(Basis.looking_at(dir, Vector3.UP, true) * Basis(Vector3.BACK, bank), pos)
 	for j in _jellies:
 		var mi: MeshInstance3D = j[0]
 		var base: Vector3 = j[1]

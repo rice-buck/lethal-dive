@@ -232,7 +232,7 @@ func _build_visual() -> void:
 	_lever.rotation.x = deg_to_rad(-40.0)
 	Interactable.make(self, Vector3(0.9, 1.0, 0.6), Vector3(0, 1.35, A - 0.35), "",
 		_lever_use, _lever_prompt, "Bell lever")
-	_gauge = Geo.label(self, "", Vector3(0, 2.25, A - 0.04), 40, Color(1.0, 0.9, 0.6), Vector3(0, 180, 0), 0.004)
+	_build_screen(pmat)
 
 	# Bubbles leaking from the roof vent while underwater.
 	_bubbles = CPUParticles3D.new()
@@ -405,6 +405,26 @@ func is_point_inside(global_p: Vector3) -> bool:
 	var ax := absf(p.x)
 	var az := absf(p.z)
 	return ax < A and az < A and (ax + az) < A * 1.4142
+
+
+## Little retro CRT above the lever: bell air, load, depth, status, your tank refilling.
+func _build_screen(pmat: Material) -> void:
+	var sz := Vector2(0.5, 0.33)
+	var pos := Vector3(0, 2.2, A - 0.12)
+	var face := Basis(Vector3.UP, PI) * Basis(Vector3.RIGHT, deg_to_rad(-8.0))
+	var k := MeshKit.new()
+	k.box(Vector3(sz.x + 0.08, sz.y + 0.08, 0.06), Transform3D(face, pos + face * Vector3(0, 0, -0.035)), Color(0.75, 0.72, 0.62))
+	k.box(Vector3(sz.x - 0.12, sz.y - 0.1, 0.12), Transform3D(face, pos + face * Vector3(0, 0, -0.1)), Color(0.65, 0.62, 0.54))
+	var hm := MeshInstance3D.new()
+	hm.mesh = k.commit()
+	hm.material_override = pmat
+	add_child(hm)
+	var ui := StatusScreen.new()
+	ui.setup(world, "bell")
+	var sc := Retro.screen(self, Vector2i(400, 260), ui, 0.4)
+	var q := Retro.quad(sz.x, sz.y, sc[1])
+	q.transform = Transform3D(face, pos + face * Vector3(0, 0, -0.003))
+	add_child(q)
 
 
 # ------------------------------------------------------------------ lever

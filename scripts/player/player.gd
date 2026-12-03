@@ -33,6 +33,9 @@ var selected := 0
 var in_air_pocket := false
 var head_under := false
 var sprinting := false
+var stamina := 1.0              # 0..1, drawn as the thin line at the bottom of the screen
+var _exhausted := false
+var _stam_delay := 0.0
 
 var _look_target: Object = null
 var _yaw := 0.0
@@ -151,18 +154,29 @@ func _make_blood(amount: int, lifetime: float, burst: bool) -> CPUParticles3D:
 	curve.add_point(Vector2(1, 1.6))
 	p.scale_amount_curve = curve
 	var grad := Gradient.new()
-	grad.set_color(0, Color(0.55, 0.0, 0.0, 0.85))
-	grad.set_color(1, Color(0.3, 0.0, 0.0, 0.0))
+	grad.set_color(0, Color(0.5, 0.0, 0.02, 0.7))
+	grad.set_color(1, Color(0.25, 0.0, 0.02, 0.0))
 	p.color_ramp = grad
-	var m := SphereMesh.new()
-	m.radius = 0.06
-	m.height = 0.12
-	m.radial_segments = 6
-	m.rings = 3
+	# Soft billboarded puffs (a radial-gradient sprite) so blood reads as a cloud in the water.
+	var m := QuadMesh.new()
+	m.size = Vector2(0.22, 0.22)
+	var soft := GradientTexture2D.new()
+	soft.fill = GradientTexture2D.FILL_RADIAL
+	soft.fill_from = Vector2(0.5, 0.5)
+	soft.fill_to = Vector2(1.0, 0.5)
+	var sg := Gradient.new()
+	sg.set_color(0, Color(1, 1, 1, 0.9))
+	sg.set_color(1, Color(1, 1, 1, 0.0))
+	soft.gradient = sg
+	soft.width = 64
+	soft.height = 64
 	var mat := StandardMaterial3D.new()
 	mat.vertex_color_use_as_albedo = true
+	mat.albedo_texture = soft
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
 	m.material = mat
 	p.mesh = m
 	p.emitting = false
@@ -223,7 +237,11 @@ func _physics_process(delta: float) -> void:
 	if _can_act():
 		input_dir = Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 		up = Input.get_action_strength("move_up") - Input.get_action_strength("move_down")
-		sprinting = Input.is_action_pressed("sprint")
+		var want_sprint := Input.is_action_pressed("sprint") and (input_dir.length() > 0.1 or absf(up) > 0.1)
+		sprinting = want_sprint and stamina > 0.0 and not _exhausted
+	rig.want_watch = _can_act() and Input.is_action_pressed("watch")
+	rig.want_tablet = _can_act() and Input.is_action_pressed("tablet")
+	_update_stamina(delta)
 
 	if Dev.noclip != _noclip_was:
 		_noclip_was = Dev.noclip
@@ -240,6 +258,29 @@ func _physics_process(delta: float) -> void:
 	_update_vitals(delta)
 	_update_look_target()
 	_scan_cd = maxf(_scan_cd - delta, 0.0)
+
+
+func _update_stamina(delta: float) -> void:
+	if Dev.god_mode or Dev.noclip:
+		stamina = 1.0
+		_exhausted = false
+		return
+	if sprinting:
+		stamina = maxf(stamina - delta / Balance.STAMINA_SPRINT_SECONDS, 0.0)
+		_stam_delay = Balance.STAMINA_REFILL_DELAY
+		if stamina <= 0.0:
+			_exhausted = true
+			Sfx.play("breath", self, -6.0, 1.25)
+	else:
+		_stam_delay -= delta
+		if _stam_delay <= 0.0:
+			stamina = minf(stamina + delta / Balance.STAMINA_REFILL_SECONDS, 1.0)
+		if _exhausted and stamina >= Balance.STAMINA_EXHAUSTED_UNTIL:
+			_exhausted = false
+
+
+func is_exhausted() -> bool:
+	return _exhausted
 
 
 func _update_water_flags() -> void:
@@ -342,7 +383,11 @@ func _update_vitals(delta: float) -> void:
 		var t: float = th
 		if oxygen < t and head_under and not _o2_warned.has(t):
 			_o2_warned[t] = true
-			GameState.toast("Oxygen low: %s left!" % Balance.fmt_time(oxygen), 3.0)
+			# Your dive watch beeps; hold V to read it.
+			Sfx.play("watch_beep", self, -4.0)
+			get_tree().create_timer(0.45).timeout.connect(func() -> void: Sfx.play("watch_beep", self, -4.0))
+			if t <= 60.0:
+				GameState.toast("Your watch is beeping: low air (hold V)", 3.0)
 		elif oxygen > t + 5.0 and _o2_warned.has(t):
 			_o2_warned.erase(t)
 
@@ -552,24 +597,20 @@ func _use_selected() -> void:
 		it.call("use_item", self)
 
 
+## Right-click: a short-range sonar pulse that shows the name and value of scrap right next to you
+## (like Lethal Company). Finding scrap further away is the scanner tablet's job (hold Q).
 func scan() -> void:
 	if _scan_cd > 0.0:
 		return
 	_scan_cd = Balance.SCAN_COOLDOWN
-	var count := 0
-	var total := 0
 	for node in get_tree().get_nodes_in_group("items"):
 		var it := node as Item
 		if it == null or it.state == Item.State.HELD:
 			continue
-		if it.global_position.distance_to(global_position) > Balance.SCAN_RANGE:
+		if it.global_position.distance_to(camera.global_position) > Balance.SCAN_RANGE:
 			continue
 		it.show_scan(Balance.SCAN_SHOW_SECONDS)
-		if it.is_scrap:
-			count += 1
-			total += it.value
-	world.hud.flash_scan(count, total)
-	Sfx.play("scan", self, -6.0)
+	Sfx.play("scan", self, -8.0)
 	_spawn_scan_wave()
 
 

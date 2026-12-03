@@ -6,11 +6,13 @@ const CONTROLS_TEXT := """MOVE            W A S D
 LOOK            Mouse
 JUMP / SWIM UP  Space
 SWIM DOWN       C  or  Ctrl
-SPRINT          Shift   (burns oxygen faster underwater)
+SPRINT          Shift   (limited stamina, burns air faster underwater)
 INTERACT        E   (pick up, lever, helm, terminal, merchant)
 DROP            G   (inside the bell = stow it on the racks)
 USE ITEM        Left click   (light a flare)
-SCAN            Right click   (shows nearby scrap + values)
+DIVE WATCH      Hold V   (depth + air left in your tank)
+SCANNER TABLET  Hold Q   (radar: where scrap is, not what it is)
+SCAN            Right click   (name + value of scrap right next to you)
 SLOTS           1-4 or mouse wheel
 PAUSE           Esc
 DEV PANEL       `  (backtick)  or  F1

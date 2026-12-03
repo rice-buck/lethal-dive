@@ -29,7 +29,10 @@
 - The dive is used up. Respawn on the boat.
 
 ## Player
-- Starter tank: 8 min. Shop tanks: 12 min, 15 min (Phase 5).
+- Starter tank: 5 min. Shop tanks: 7.5 min, 9.5 min (Phase 5).
+- HUD-less: air/depth on a wrist dive watch (hold V), scrap on a forearm radar tablet (hold Q; location only),
+  right-click shows name + value of adjacent scrap. Stamina line for sprinting; red screen edges under 25 HP, no
+  health bar. Run stats on the retro wheelhouse CRT and the bell's CRT; the terminal is a typed command line.
 - Flippers: **+20%** speed (Phase 5).
 - Headlamp / better headlamp (Phase 5) — needed for wreck and depths.
 - Spear gun: shoot items to reel them in; damages monsters (Phase 5).
@@ -54,8 +57,9 @@
   can't simply out-swim it in open water (only a sprint in flippers can). Too big for gaps under ~1.7 m: shelters
   have 1.4 m doors, the bell door is 1.1 m, some arches and overhangs are tight. Gives up after ~9 s unable to reach
   you. Under 70 HP you leave a blood trail and it detects you from 1.6x further away.
-- **Eel (reef) — built:** lives in a den in the coral wall, never leaves it. Hidden → watching (eyes glow, hiss,
-  within 8 m) → strike (about 3 m reach, 20 damage) → retract (3 s cooldown). Counter: keep your distance.
+- **Giant moray (reef) — built:** lives in a den in the coral wall, never leaves it. Hidden → watching (head out,
+  amber eyes, hiss, within 8 m; lingering within 6 m builds anger) → provoked chase (red eyes, surges up to 5 m out
+  of the hole, 20 damage bite) → retract (3 s cooldown). Counter: keep your distance.
 - **Haunted diver (wreck):** hunts you, spear gun with slow reload, can't leave the wreck. You hear his
   regulator breathing and see his bubbles first. Counter: break line of sight, change rooms, leave his search radius.
 - **Octopus (depths):** camouflaged in rocks, fast ambush, grab that slowly kills. Counter: **light** — a strong
