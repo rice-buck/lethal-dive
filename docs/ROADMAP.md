@@ -11,13 +11,26 @@ Each phase ends with something playable for feedback.
 | 4. Coral reef + shark | Designed reef, shark AI, visual overhaul (boat, bell, items, water, caustics, god rays), animation, synthesized audio | ✅ built |
 | 4b. Reef feedback | Coral maze rebuild (Spine removed), eels, harder shark (chase + lunge), visible diver body + swimming arms, held items locked to view, floating labels removed | ✅ built |
 | 5. Shop & equipment | Terminal store (BUY + confirm), drone delivery + supply crate on the pad, tanks (7.5/9.5 min), flippers (+20%), headlamps (F, battery), spear gun (reel scrap, hurt shark, scare morays), spears + flares for sale | ✅ built |
-| 6. Shipwreck + haunted diver | Wreck interior with rooms, diver AI (search, spear gun, confined to wreck) | |
+| 6. Shipwreck + haunted diver | Sunken steamer with 14 rooms on 4 levels (holds, engine room, cabins, galley, mess, captain's cabin, radio room, bridge), doors/hatches/hull breach, debris field, rust shader, 3 wreck-only scrap items; haunted diver (breathing + bubbles, wander/investigate/hunt/aim/search, slow reload, shoots out of openings, never leaves the ship, 3 spears banish him); terminal ROUTE + SITES, helm sails to the chosen site | ✅ built |
 | 7. The depths + octopus | Dark open map, octopus camouflage/ambush/grab, light as the counter | |
 | 8. Travel & balance | Map selection at the helm with travel costs, quota scaling, full-run tuning | |
 | 9. Horror polish | Audio (most important), real models, menus, saving | |
 | 10. Co-op (optional) | Networking, proximity voice | |
 
 | 4c. HUD & gear | Watch (V) + scanner tablet (Q), stamina, no health/air bars, retro ship/bell screens + typed terminal, moray redesign, GPU fish schools, treading-water arms | ✅ built |
+
+| 5b. Feedback round | Random reef per visit, moray comes out 7 m + head fixed to body, turtle direction, terminal keeps focus, unstuck + fewer snag colliders, back-swim animation, bell door with porthole | ✅ built |
+
+## Feedback wanted after Phase 6
+- The diver: too easy / too hard to get away from? (`DIVER_HUNT_SPEED` 3.0, `DIVER_RELOAD` 5.5 s, `DIVER_SIGHT` 22 m, 34 m with your lamp on)
+- Can you hear him early enough? Is the green → red helmet warning readable?
+- The wreck: too dark, too maze-like, or too small? Any room you got stuck in?
+- Is the scrap inside worth the risk compared to the reef?
+
+## Feedback wanted after Phase 5b
+- Random reefs: any layouts that feel broken (dead ends, unreachable areas)? Tell me the seed from the dev inspector.
+- Moray chase: how far / how long feels right? (`EEL_CHASE_RANGE` 7 m, `EEL_CHASE_TIME` 8 s)
+- Still getting stuck anywhere?
 
 ## Feedback wanted after Phase 5
 - Prices: too cheap / too expensive against the first quotas? (`Balance.STORE`)

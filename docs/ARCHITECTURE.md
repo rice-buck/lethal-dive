@@ -20,6 +20,14 @@ CRTs), `TerminalUI` (typed command line), GPU fish schools (`FishSchool` + `Shad
 CPU work; diver/shark scatter via two global shader values), and the moray body bent on the GPU
 (`Shaders.eel_body` reads 25 chain points per frame).
 
+Phase 6 added: `Wreck` (world/wreck/wreck.gd: the ship is DATA — a list of room AABBs and portals; each room
+face becomes wall slabs with the portal holes cut out by grid decomposition, giving the mesh, the collision and
+a nav graph of room / door / lookout nodes with A* in one pass; furniture AABBs in `solids` keep nav edges out of
+props), `WreckSite` (silt plain dug out under the hull, debris field, room-weighted scrap), `HauntedDiver`
+(CharacterBody on the creatures layer that only moves along the wreck graph or inside his current room, so he
+can't leave; perception = ray LOS + FOV + hearing), `DiverSpear`, `Shaders.rust()`, and site routing
+(`GameState.next_site`, terminal ROUTE, `Balance.SITES`).
+
 The project is built almost entirely in code: `scenes/main.tscn` only attaches `scripts/core/main.gd`.
 Every node (boat, bell, terrain, UI) is constructed by scripts with the `Geo` helpers.
 That keeps everything reviewable as text and lets graybox shapes be swapped for real models later
@@ -33,7 +41,7 @@ Main ──> Menus (main / pause / controls / game over)
      ──> World (Node3D, pausable)
            ├─ WorldEnvironment + Sun + WaterSurface
            ├─ Boat ── DivingBell (AnimatableBody3D) + Cargo + LooseItems + interactables
-           ├─ Location (ReefSite | ShoreSite)   rebuilt on travel; holds its Items
+           ├─ Location (ReefSite | WreckSite | ShoreSite)   rebuilt on travel; holds its Items
            ├─ Player (CharacterBody3D)
            └─ UnderwaterFX
 ```

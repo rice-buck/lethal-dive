@@ -143,6 +143,8 @@ func _load_location(id: String) -> void:
 	match id:
 		"shore":
 			location = ShoreSite.new()
+		"wreck":
+			location = WreckSite.new()
 		_:
 			location = ReefSite.new()
 	location_root.add_child(location)
@@ -252,9 +254,11 @@ func helm_prompt(_p: Node) -> String:
 	if location.is_dive_site:
 		if GameState.is_quota_due():
 			return "E: Sail to shore — quota is due"
-		return "Helm  (%d dive(s) left here before the quota is due)" % GameState.dives_left()
+		if GameState.next_site != location.location_id:
+			return "E: Sail to the %s  (%d dive(s) left this quota)" % [GameState.site_name(GameState.next_site), GameState.dives_left()]
+		return "Helm  (%d dive(s) left here. ROUTE on the terminal to change site)" % GameState.dives_left()
 	if GameState.is_quota_met():
-		return "E: Depart for the Coral Reef  (quota met!)"
+		return "E: Depart for the %s  (quota met!)" % GameState.site_name(GameState.next_site)
 	return "E: Depart  (quota NOT met — ends your run)"
 
 
@@ -264,12 +268,14 @@ func helm_use(_p: Node) -> void:
 	if location.is_dive_site:
 		if GameState.is_quota_due():
 			travel_to("shore")
+		elif GameState.next_site != location.location_id:
+			travel_to(GameState.next_site)
 		else:
-			GameState.toast("Finish your dives first: %d left. You sell when the quota is due." % GameState.dives_left(), 3.5)
+			GameState.toast("Finish your dives first: %d left. You sell when the quota is due. (ROUTE on the terminal picks another site.)" % GameState.dives_left(), 4.0)
 		return
 	if GameState.is_quota_met():
 		GameState.start_next_cycle()
-		travel_to("reef", "New quota: $%d  •  %d dives" % [GameState.quota, Balance.DIVES_PER_QUOTA])
+		travel_to(GameState.next_site, "New quota: $%d  •  %d dives" % [GameState.quota, Balance.DIVES_PER_QUOTA])
 	else:
 		hud.confirm("You've sold $%d of your $%d quota.\n\nLeaving now ends your run. Leave anyway?" % [
 			GameState.sold_this_cycle, GameState.quota], trigger_game_over)
@@ -284,7 +290,11 @@ func travel_to(id: String, subtitle_override: String = "") -> void:
 	Sfx.play("creak", self, -6.0)
 	await hud.fade_out(1.0)
 	GameState.location_id = id
+	if id == "reef":
+		GameState.reef_seed = randi() % 1000000 + 1   # a fresh reef every visit
 	_load_location(id)
+	if id == "reef" and subtitle_override.begins_with("New reef"):
+		subtitle_override = "New reef layout (seed %d)" % GameState.reef_seed
 	_spawn_on_boat()
 	GameState.stats_changed.emit()
 	await get_tree().create_timer(0.5).timeout
@@ -400,7 +410,16 @@ func dev_shark_charge() -> void:
 		GameState.toast("No shark here. Spawn one first.", 2.0)
 		return
 	for s in sharks:
-		(s as Shark).force_charge()
+		if s is Shark:
+			(s as Shark).force_charge()
+
+
+func dev_diver_hunt() -> void:
+	if location is WreckSite and (location as WreckSite).diver != null:
+		(location as WreckSite).diver.dev_force_hunt()
+		GameState.toast("The diver knows where you are.", 2.0)
+	else:
+		GameState.toast("The diver lives in the shipwreck (start a dive there).", 2.5)
 
 
 func dev_remove_monsters() -> void:
@@ -458,6 +477,22 @@ func dev_teleport(where: String) -> void:
 				player.teleport(best.global_position + Vector3(0, 1.0, 1.5), 0.0)
 
 
+## A brand-new random reef (sails there again). Only while the bell is on deck.
+func dev_new_reef() -> void:
+	if bell.bell_state != DivingBell.BellState.DOCKED:
+		GameState.toast("Bring the bell up first.", 2.0)
+		return
+	travel_to("reef", "New reef layout")
+
+
+func dev_sail(id: String) -> void:
+	if bell.bell_state != DivingBell.BellState.DOCKED:
+		GameState.toast("Bring the bell up first.", 2.0)
+		return
+	GameState.next_site = id if id != "shore" else GameState.next_site
+	travel_to(id)
+
+
 func dev_reroll() -> void:
 	if location.is_dive_site:
 		location.reroll_scrap()
@@ -489,6 +524,7 @@ func dev_inspect_text() -> String:
 		maxf(Balance.WATER_Y - p.head.global_position.y, 0.0)])
 	lines.append("mode %s   O2 %.0fs   HP %.0f   carry %.0f lb   air pocket %s" % [
 		Player.Mode.keys()[p.mode], p.oxygen, p.health, p.total_weight(), p.in_air_pocket])
+	lines.append("reef seed %d" % GameState.reef_seed)
 	lines.append("location %s   dives %d/%d   quota $%d/$%d   wallet $%d   busy %s" % [
 		location.location_id, GameState.dives_done, Balance.DIVES_PER_QUOTA, GameState.sold_this_cycle,
 		GameState.quota, GameState.money, _busy])

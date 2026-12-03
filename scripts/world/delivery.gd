@@ -222,7 +222,7 @@ func _build_drone() -> void:
 	cm.material_override = mat
 	_hanging.add_child(cm)
 	_buzz = AudioStreamPlayer3D.new()
-	_buzz.stream = Sfx.stream("drone")
+	_buzz.stream = Sfx.stream("drone_buzz")
 	_buzz.volume_db = -2.0
 	_buzz.max_distance = 120.0
 	_buzz.unit_size = 14.0

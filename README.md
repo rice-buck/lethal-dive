@@ -1,4 +1,4 @@
-# Lethal Dive — prototype (Phases 0–5)
+# Lethal Dive — prototype (Phases 0–6)
 
 Lethal Company, but underwater. Dive from your boat in a diving bell, scavenge scrap off the seafloor,
 cram it into the bell, get back before the bell's air runs out, and sell at the shore to hit quota.
@@ -64,7 +64,7 @@ forearm (hold Q): a sweep radar that pings and lights up a blip for each piece o
 (hollow = well above or below you, square = the bell). It never tells you what or how much: right-click
 when you're right next to something to see its name and value. Quota, dives, wallet and cargo are on the
 big retro screen in the **wheelhouse**; the bell has its own little screen for its air and load. The
-**ship terminal** is a typed command line (HELP, STATUS, STORE, BUY, SITES, BESTIARY, EXIT).
+**ship terminal** is a typed command line (HELP, STATUS, STORE, BUY, SITES, ROUTE, BESTIARY, EXIT).
 
 ## The shop (Phase 5)
 
@@ -98,13 +98,24 @@ side: you can see how many spares are left on the model, and on your watch while
 - Hit **rock**: the spear sticks. Swim over and press E to pull it back out.
 - To load a **spear bundle**, hold it and left-click (the spear gun must be in your inventory).
 
+**The bell door:** the bell has a steel door with a round porthole. It swings shut when the bell
+leaves the deck and stays shut all the way down (and all the way up), so you can't swim out mid-trip;
+it opens on the seafloor and back on deck.
+
+**Swimming:** swimming backwards (S) has its own animation: you stay upright, fin backwards with
+your knees up, and push the water forward with your hands. If you ever get wedged between rocks or
+coral, keep pushing for a moment: you'll be popped to the nearest open spot.
+
 **Flares:** take them from the red crate on deck (6 to start). Left-click to light; they burn forever.
 Hold one for a red light, or drop it to mark your path or light up an area.
 
 ## The Coral Reef
 
-A fixed layout for now (everything comes from one seed, `LAYOUT_SEED` in `reef_site.gd`, so it can
-become randomly generated per visit later). Most of the reef is a **coral maze**: raised coral
+**Randomly generated:** every time you sail to the reef (new game, or coming back from selling) you
+get a new layout from a fresh seed: a new maze, new spots for the kelp forest, the wreck and the
+Great Arch, new moray dens. The three dives of one visit share the same layout. The drop-off is always
+on the west side and the bell always lands on the sandy plateau. (Dev panel: "New random reef"; the
+seed is shown in the inspector.) Most of the reef is a **coral maze**: raised coral
 blocks and towers split by narrow sand channels about 3.5 m wide, with swim-through arches, sinkholes,
 small sandy clearings and dips in the tops of the blocks.
 
@@ -113,14 +124,21 @@ small sandy clearings and dips in the tops of the blocks.
 | The Landing | under the boat | sandy plateau, seagrass, rays overhead |
 | Coral Maze | everywhere around the landing | channels, arches, overhangs, rock shelters, eel dens, fish schools |
 | The Sinkholes | scattered through the maze | deep pits with glowing anemones and plankton |
-| Kelp Forest | south | tall swaying kelp with glowing seed pods, sandy dunes, turtles |
-| The Sunken Sloop | south-west | a small wreck in a sandy hollow, better scrap |
+| Kelp Forest | north or south | tall swaying kelp with glowing seed pods, sandy dunes, turtles |
+| The Sunken Sloop | west | a small wreck in a sandy hollow, better scrap |
 | The Drop-off | west | coral-covered terraces falling into darkness; best scrap on the ledges, jellyfish |
-| The Great Arch | north-east | landmark |
+| The Great Arch | east, across from the kelp | landmark |
 
 The area name appears on screen when you swim into it.
 
-**The shark** shows up 35 s into your first dive of each quota (20 s on later dives). It cruises,
+**Three sharks**, each with its own territory: the reef around the landing is split into three
+patches (120° apart, different every visit), and each shark patrols only its own patch. They arrive
+one by one (35 s into the first dive of a quota, 20 s on later dives, then 15 s apart). Only one shark
+hunts you at a time, so they never gang up, and a shark gives up and swims home if you leave its
+territory (it'll follow you about 10 m past the edge, no further). The sandy plateau under the bell
+isn't in any territory. (Dev panel → Zones has a teleport to each territory.)
+
+Each shark cruises,
 then notices you and **circles**, getting closer. When it stops, faces you and thrashes its tail
 (you'll hear a sting), it's about to **charge**. If you swim away it **chases** you, speeding up the
 longer the chase lasts: it catches a swimming diver in a few seconds and a sprinting one in under
@@ -133,8 +151,40 @@ interested in you.
 **Giant morays** live in dens in the coral walls (12 of them). When you get within 8 m their head
 comes out, their eyes glow amber and they hiss: that's your warning. Hang around inside ~6 m and they
 get angrier; come within 3 m and they attack at once. A provoked moray's eyes go red and it surges up
-to **5 m** out of the hole after you and bites (20 damage), then pulls back in. They never leave the
+up to **7 m** out of its hole after you (for up to ~8 s) and bites (20 damage), then slides back in. They never leave the
 den, so the counter is to **keep your distance** and pick another channel.
+
+## The Shipwreck (Phase 6)
+
+**Getting there:** on the ship terminal type `SITES`, then `ROUTE WRECK`, then use the helm. You can
+switch between the reef and the wreck between dives (your remaining dives carry over); when the quota is
+due you still sail to shore first, and after selling the helm takes you to whichever site you routed.
+
+**The wreck:** the cargo steamer *Margaret Hale*, sitting upright 38 m down, about 20 m from where the
+bell lands. Darker and murkier than the reef: bring a headlamp. Ways in: the two open **cargo hatches**
+on the deck, the torn **hull breach** on the starboard side of Cargo Hold 2, the superstructure's front
+door, the galley's broken window, and the bridge's blown-out windows and wing door.
+
+| Inside | What's there |
+|---|---|
+| Chain Locker, Cargo Holds 1 & 2 | tall holds full of crates and barrels, a tipped-over car |
+| Engine Room | engine block, boilers, pipes; reached from Hold 2 or the hatch in the Mess Hall floor |
+| Crew Corridor, Crew Cabins, Galley, Mess Hall | the first deck of the superstructure, bunks and lockers |
+| Captain's Cabin, Radio Room, Stairwell | second deck, up the hatch at the end of the corridor |
+| The Bridge | top deck, the ship's wheel and telegraph |
+
+Most of the scrap is inside, and the best odds are deep in (engine room, captain's cabin, bridge).
+New wreck-only scrap: **Brass Porthole**, **Pocket Watch**, **Ship's Wheel** (two-handed).
+
+**The drowned diver** walks her decks. You'll **hear him first**: slow regulator breathing through a
+brass helmet, and you'll see his **bubbles** rising through the decks. His helmet portholes glow
+**green** while he's searching and turn **red** when he aims (with a ratchet click): move or get out of
+sight, because he fires about a second later. His spear is slow enough to dodge and hurts (35). Then he
+has to **reload for about 5 s** (portholes flicker): that's your window. He sees you much further with
+your headlamp on, and hears you sprint-kicking nearby. Lose him by **breaking line of sight and changing
+rooms**; he'll search where he last saw you for a while, then go back to wandering. He **never leaves the
+ship**, but he will shoot at you through windows, hatches and the breach. Three hits with the spear gun
+drive him off for a minute. (`BESTIARY DIVER` on the terminal.)
 
 ## Dev / sandbox mode
 
@@ -145,10 +195,12 @@ The **dev panel** (` or F1) works in normal games too:
   scrap markers through walls, time scale, noclip speed.
 - **Player:** refill, set low O₂, damage, kill (to test death).
 - **Teleport:** deck, inside the bell, seafloor, nearest scrap, merchant.
-- **Items:** spawn any item, put it in your hand, reroll scrap, add scrap to cargo, drop all.
+- **Items:** spawn any item, put it in your hand, reroll scrap, new random reef, sail straight to the
+  shipwreck / reef / shore, add scrap to cargo, drop all.
 - **Bell:** force lower/raise, set its air.
 - **Zones:** teleport to any area of the current map.
-- **Monsters:** toggle monsters on/off, AI debug labels, spawn a shark in front of you, make it charge, remove it.
+- **Monsters:** toggle monsters on/off, AI debug labels, spawn a shark in front of you, make it charge, remove it,
+  make the wreck diver hunt you.
   Teleport to "Eel den" under Zones to look at an eel.
 - **Run:** money, skip dive, make the quota due, count the quota as met, sail anywhere, trigger game over.
 
@@ -165,9 +217,10 @@ scripts/items/              Item (scrap) and Flare
 scripts/player/player.gd    diver controller, oxygen, inventory, scanning
 scripts/player/diver_rig.gd your visible body: first-person arms (swim strokes, holding) + legs and fins
 scripts/world/              World (game flow), Boat, DivingBell, underwater visuals, audio director
-scripts/world/locations/    Coral Reef dive site, Shore + merchant
+scripts/world/locations/    Coral Reef and Shipwreck dive sites, Shore + merchant
+scripts/world/wreck/        the wreck: rooms, doors, hatches, props, lights, the diver's room graph
 scripts/world/reef/         procedural coral / kelp / rock / fish / shark meshes
-scripts/creatures/          Shark and Eel AI, fish schools, ambient life (rays, turtles, crabs, jellyfish, gulls)
+scripts/creatures/          Shark, Eel and Haunted Diver AI, fish schools, ambient life (rays, turtles, crabs, jellyfish, gulls)
 scripts/core/mesh_kit.gd    procedural mesh builder used for every model
 scripts/core/shaders.gd     all shaders (caustics, water, sway, god rays, underwater screen...)
 scripts/core/sfx.gd         every sound effect, synthesized at startup

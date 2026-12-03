@@ -16,6 +16,8 @@ var dives_done := 0
 var quotas_met := 0
 var total_earned := 0
 var location_id := "reef"
+var reef_seed := 20261202       # new every visit to the reef (see World.travel_to)
+var next_site := "reef"         # where the boat sails next (terminal ROUTE command)
 var dive_active := false
 var flare_stock := 0
 var rng := RandomNumberGenerator.new()
@@ -40,6 +42,8 @@ func new_game(is_sandbox: bool) -> void:
 	quotas_met = 0
 	total_earned = 0
 	location_id = "reef"
+	next_site = "reef"
+	reef_seed = randi() % 1000000 + 1
 	dive_active = false
 	flare_stock = Balance.START_FLARES
 	_next_uid = 1
@@ -86,6 +90,19 @@ func add_sale(amount: int) -> void:
 func add_money(amount: int) -> void:
 	money += amount
 	stats_changed.emit()
+
+
+static func site_name(id: String) -> String:
+	match id:
+		"reef":
+			return "Coral Reef"
+		"wreck":
+			return "Shipwreck"
+		"depths":
+			return "The Depths"
+		"shore":
+			return "Shore"
+	return id
 
 
 func start_next_cycle() -> void:

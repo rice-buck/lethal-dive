@@ -102,6 +102,7 @@ func setup(w: World) -> void:
 	_btn(gm, "Spawn shark here", func() -> void: world.dev_spawn_shark())
 	_btn(gm, "Shark: charge me", func() -> void: world.dev_shark_charge())
 	_btn(gm, "Remove monsters", func() -> void: world.dev_remove_monsters())
+	_btn(gm, "Diver: hunt me", func() -> void: world.dev_diver_hunt())
 
 	_title(v, "Shop / drone")
 	var gd := _grid(v)
@@ -119,6 +120,10 @@ func setup(w: World) -> void:
 	_btn(g3, "Spawn x5", func() -> void: world.dev_spawn(_selected_item(), 5))
 	_btn(g3, "Put in hand", func() -> void: world.dev_give(_selected_item()))
 	_btn(g3, "Reroll dive scrap", func() -> void: world.dev_reroll())
+	_btn(g3, "New random reef", func() -> void: world.dev_new_reef())
+	_btn(g3, "Sail: shipwreck", func() -> void: world.dev_sail("wreck"))
+	_btn(g3, "Sail: reef", func() -> void: world.dev_sail("reef"))
+	_btn(g3, "Sail: shore", func() -> void: world.dev_sail("shore"))
 	_btn(g3, "+10 scrap to cargo", func() -> void: world.dev_fill_cargo(10))
 	_btn(g3, "Drop all carried", _drop_all)
 

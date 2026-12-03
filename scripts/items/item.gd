@@ -331,6 +331,40 @@ func _build_visual(k: MeshKit, shape: String) -> void:
 			k.torus(0.06, 0.018, _x(Vector3(0, 0.27, 0), Vector3(0, 0, 90)), brass.darkened(0.15), 12, 6)
 			k.sphere(0.045, _x(Vector3(0, -0.2, 0)), Color(0.3, 0.25, 0.18), 4, 8)
 			_barnacles(k, 7, Vector3(0.16, 0.18, 0.16), -0.05)
+		"porthole":
+			var brass := c
+			var patina := Color(0.35, 0.6, 0.5)
+			k.torus(0.18, 0.04, _x(Vector3.ZERO, Vector3(90, 0, 0)), brass, 24, 8)
+			k.torus(0.15, 0.02, _x(Vector3(0, 0, 0.035), Vector3(90, 0, 0)), brass.lerp(patina, 0.35), 24, 6)
+			k.cylinder(0.15, 0.15, 0.012, _x(Vector3(0, 0, 0.03), Vector3(90, 0, 0)), Color(0.35, 0.5, 0.45, 0.6), 20)
+			for i in 6:
+				var a := TAU * float(i) / 6.0
+				k.sphere(0.018, _x(Vector3(cos(a) * 0.18, sin(a) * 0.18, -0.035)), brass.darkened(0.2), 3, 6)
+			k.box(Vector3(0.08, 0.05, 0.06), _x(Vector3(0.22, 0, 0.02)), brass.darkened(0.1))
+			k.box(Vector3(0.05, 0.12, 0.05), _x(Vector3(-0.21, 0, 0)), brass.darkened(0.15))
+			_barnacles(k, 6, Vector3(0.2, 0.2, 0.05), -0.2)
+		"pocketwatch":
+			var gold := c
+			k.cylinder(0.06, 0.06, 0.022, Transform3D.IDENTITY, gold, 20)
+			k.cylinder(0.052, 0.052, 0.004, _x(Vector3(0, 0.012, 0)), Color(0.92, 0.9, 0.82), 20, false)
+			k.box(Vector3(0.004, 0.003, 0.035), _x(Vector3(0.0, 0.015, -0.015), Vector3(0, 25, 0)), black)
+			k.box(Vector3(0.003, 0.003, 0.045), _x(Vector3(0.008, 0.016, 0.0), Vector3(0, -70, 0)), black)
+			k.cylinder(0.01, 0.01, 0.018, _x(Vector3(0, 0, -0.068), Vector3(90, 0, 0)), gold.darkened(0.1), 8)
+			k.torus(0.016, 0.004, _x(Vector3(0, 0, -0.086), Vector3(0, 0, 90)), gold, 10, 4)
+			for i in 6:
+				k.torus(0.008, 0.002, _x(Vector3(0.01 * i, 0, -0.1 - 0.012 * i), Vector3(0, 0, 90 * (i % 2))), gold.darkened(0.15), 6, 3)
+		"wheel":
+			var wood := c
+			var brass2 := Color(0.75, 0.58, 0.25)
+			k.torus(0.38, 0.035, _x(Vector3.ZERO, Vector3(90, 0, 0)), wood, 28, 8)
+			k.cylinder(0.09, 0.09, 0.12, _x(Vector3.ZERO, Vector3(90, 0, 0)), brass2, 14)
+			for i in 8:
+				var a := TAU * float(i) / 8.0
+				var d := Vector3(cos(a), sin(a), 0)
+				k.rod(d * 0.06, d * 0.5, 0.022, 0.018, wood.darkened(0.1), 6)
+				k.lathe([Vector2(0.0, 0.0), Vector2(0.028, 0.02), Vector2(0.022, 0.06), Vector2(0.032, 0.1), Vector2(0.0, 0.13)], 8,
+					Transform3D(MeshKit.basis_y(d), d * 0.5), wood)
+			_barnacles(k, 8, Vector3(0.35, 0.35, 0.03), -0.35)
 		"bottle":
 			var glass := c
 			k.lathe([Vector2(0.0, -0.17), Vector2(0.05, -0.168), Vector2(0.055, -0.15), Vector2(0.055, 0.05), Vector2(0.03, 0.1), Vector2(0.02, 0.13), Vector2(0.023, 0.155)],

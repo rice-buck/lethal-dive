@@ -22,6 +22,10 @@ static func _ensure() -> void:
 	_def("mannequin_head",  "Mannequin Head",             15,  25,   6.0,  2, false, "head",      Color(0.92, 0.82, 0.7),       Vector3(0.26, 0.4, 0.26), true, "plastic")
 	_def("captains_hat",    "Captain's Hat",              25,  40,   1.0,  1, false, "hat",       Color(0.1, 0.13, 0.3),        Vector3(0.36, 0.2, 0.36), true, "fabric")
 	_def("treasure_chest",  "Treasure Chest",            250, 400, 120.0,  8, true,  "chest",     Color(0.45, 0.28, 0.12),      Vector3(0.8, 0.62, 0.56), true, "wood")
+	# Wreck-only scrap (Phase 6).
+	_def("brass_porthole",  "Brass Porthole",             40,  90,  14.0,  2, false, "porthole",  Color(0.8, 0.6, 0.25),       Vector3(0.44, 0.44, 0.14), true, "metal")
+	_def("pocket_watch",    "Pocket Watch",               60, 140,   0.3,  1, false, "pocketwatch", Color(0.95, 0.78, 0.3),     Vector3(0.14, 0.04, 0.16), true, "gold")
+	_def("ships_wheel",     "Ship's Wheel",               90, 180,  35.0,  5, true,  "wheel",     Color(0.42, 0.26, 0.12),      Vector3(1.0, 1.0, 0.18), true, "wood")
 	_def("flare",           "Flare",                       0,   0,   1.0,  1, false, "flare",     Color(0.85, 0.1, 0.08),       Vector3(0.1, 0.34, 0.1), false, "plastic")
 	# Equipment (Phase 5): not scrap, can't be sold. Left-click wearables to put them on.
 	_def("flippers",        "Flippers",                    0,   0,   3.0,  2, false, "flippers",  Color(0.08, 0.5, 0.7),        Vector3(0.36, 0.1, 0.62), false, "plastic")
@@ -39,8 +43,9 @@ static func _ensure() -> void:
 			"mannequin_head": 8, "laptop": 8, "gold_tooth": 4, "toilet": 5, "porcelain_doll": 3,
 		},
 		"wreck": {
-			"porcelain_doll": 14, "ships_bell": 10, "toilet": 8, "laptop": 10, "captains_hat": 12,
-			"dad_mug": 10, "gold_tooth": 8, "bottle_message": 8, "mannequin_head": 8,
+			"porcelain_doll": 12, "ships_bell": 8, "toilet": 6, "laptop": 8, "captains_hat": 12,
+			"dad_mug": 8, "gold_tooth": 8, "bottle_message": 7, "mannequin_head": 6,
+			"brass_porthole": 12, "pocket_watch": 8, "ships_wheel": 5,
 		},
 		"depths": {
 			"treasure_chest": 6, "gold_tooth": 14, "ships_bell": 10, "porcelain_doll": 10,

@@ -1,7 +1,7 @@
 class_name TerminalUI
 extends Control
 ## The ship terminal: a full-screen green-phosphor command line, Lethal Company style. You type
-## commands (HELP, STATUS, STORE, BUY <item> [qty], SITES, BESTIARY [name], CLEAR, EXIT).
+## commands (HELP, STATUS, STORE, BUY <item> [qty], SITES, ROUTE <site>, BESTIARY [name], CLEAR, EXIT).
 ## Orders are paid on confirmation (Y/N) and delivered by drone to the pad on deck (see Delivery).
 
 signal closed
@@ -68,6 +68,8 @@ func setup(w: World) -> void:
 	_cmd.caret_blink = true
 	_cmd.placeholder_text = "type a command (HELP)"
 	_cmd.text_submitted.connect(_on_submit)
+	# Stay in the input after Enter so you can type the next command straight away.
+	_cmd.keep_editing_on_text_submit = true
 	_cmd.text_changed.connect(func(_t: String) -> void: Sfx.play("key_click", self, -10.0, randf_range(0.9, 1.15)))
 	h.add_child(_cmd)
 	# Scanlines + vignette over the whole screen area.
@@ -93,7 +95,7 @@ void fragment() {
 
 func _ready() -> void:
 	Sfx.play("crt_on", self, -4.0)
-	_cmd.call_deferred("grab_focus")
+	_refocus.call_deferred()
 
 
 func _bezel_style() -> StyleBoxFlat:
@@ -133,6 +135,7 @@ func _input(event: InputEvent) -> void:
 
 func _on_submit(raw: String) -> void:
 	_cmd.text = ""
+	_refocus.call_deferred()
 	var cmd := raw.strip_edges().to_upper()
 	_queue = ""
 	_out.text += "\n> %s\n" % cmd
@@ -146,7 +149,7 @@ func _on_submit(raw: String) -> void:
 		return
 	match head:
 		"HELP", "?":
-			_print("COMMANDS\n  STATUS          quota, dives, wallet, cargo\n  STORE           equipment for sale\n  BUY <ITEM> [N]  order by drone, e.g. BUY FLARES 2\n  DRONE           delivery status\n  SITES           dive sites\n  BESTIARY [NAME] what's down there\n  CLEAR           clear the screen\n  EXIT            log off (or Esc)\n")
+			_print("COMMANDS\n  STATUS          quota, dives, wallet, cargo\n  STORE           equipment for sale\n  BUY <ITEM> [N]  order by drone, e.g. BUY FLARES 2\n  DRONE           delivery status\n  SITES           dive sites\n  ROUTE <SITE>    set course, e.g. ROUTE WRECK\n  BESTIARY [NAME] what's down there\n  CLEAR           clear the screen\n  EXIT            log off (or Esc)\n")
 		"STATUS":
 			_print(_status_text())
 		"STORE":
@@ -162,7 +165,9 @@ func _on_submit(raw: String) -> void:
 			var d := world.delivery
 			_print("DRONE  %s\n%s" % [d.status_text(), ("QUEUED: %d item(s) for the next trip\n" % d.queue.size()) if not d.queue.is_empty() else ""])
 		"SITES", "MOONS", "NAV":
-			_print("DIVE SITES\n  CORAL REEF      shallow   low risk     FREE   %s\n  SHIPWRECK       medium    the diver     ----   LOCKED\n  THE DEPTHS      deep      dark         ----   LOCKED\n" % ("<- HERE" if world.location.is_dive_site else ""))
+			_print(_sites_text())
+		"ROUTE", "GOTO", "SAIL":
+			_route(rest)
 		"BESTIARY":
 			_print(_bestiary(rest))
 		"CLEAR", "CLS":
@@ -222,12 +227,55 @@ func _confirm(answer: String) -> void:
 	_print("ORDER CONFIRMED. $%d CHARGED, WALLET $%d.\nDRONE %s. Your crate lands on the pad on deck.\n" % [cost, GameState.money, world.delivery.status_text()])
 
 
+func _sites_text() -> String:
+	var t := "DIVE SITES                DEPTH     DANGER        COST\n"
+	for row in Balance.SITES:
+		var r: Array = row
+		var tag := ""
+		if r[0] == world.location.location_id:
+			tag = "<- HERE"
+		elif r[0] == GameState.next_site:
+			tag = "<- COURSE"
+		t += "  %-22s %-9s %-13s %s  %s\n" % [r[1], r[2], r[3], ("FREE" if int(r[4]) == 0 else "$%d" % int(r[4])) if r[5] else "LOCKED", tag]
+	t += "\nType ROUTE <SITE> to set course, then use the helm.\n"
+	return t
+
+
+func _route(rest: String) -> void:
+	var want := rest.replace(" ", "")
+	if want.is_empty():
+		_print("ROUTE WHERE? Try SITES.\n")
+		return
+	for row in Balance.SITES:
+		var r: Array = row
+		var key := str(r[1]).replace(" ", "")
+		if key.begins_with(want) or key.contains(want) or str(r[0]).to_upper().begins_with(want):
+			if not r[5]:
+				Sfx.play("warn", self, -14.0)
+				_print("%s IS NOT CHARTED YET.\n" % r[1])
+				return
+			GameState.next_site = str(r[0])
+			GameState.stats_changed.emit()
+			Sfx.play("sell", self, -10.0, 1.2)
+			if world.location.location_id == r[0]:
+				_print("COURSE SET: %s. You're already here.\n" % r[1])
+			elif world.location.is_dive_site and GameState.is_quota_due():
+				_print("COURSE SET: %s.\nQuota is due: sail to shore and sell first, then the helm\ntakes you there.\n" % r[1])
+			elif world.location.is_dive_site:
+				_print("COURSE SET: %s.\nUse the helm to sail there. Your remaining dives carry over.\n" % r[1])
+			else:
+				_print("COURSE SET: %s.\nThe helm sails there once your quota is met.\n" % r[1])
+			return
+	Sfx.play("warn", self, -14.0)
+	_print("NO SUCH SITE: %s   (type SITES)\n" % rest)
+
+
 func _status_text() -> String:
 	var cargo_n := world.boat.get_cargo_items().size() + world.boat.get_loose_items().size()
-	return "QUOTA #%d      $%d / $%d%s\nDIVES          %d of %d used\nWALLET         $%d\nCARGO          %d item(s), about $%d\nSITE           %s\n" % [
+	return "QUOTA #%d      $%d / $%d%s\nDIVES          %d of %d used\nWALLET         $%d\nCARGO          %d item(s), about $%d\nSITE           %s\nCOURSE         %s\n" % [
 		GameState.quotas_met + 1, GameState.sold_this_cycle, GameState.quota, "   ** DUE **" if GameState.is_quota_due() else "",
 		GameState.dives_done, Balance.DIVES_PER_QUOTA, GameState.money, cargo_n, world.boat.cargo_value(),
-		world.location.display_name.to_upper()]
+		world.location.display_name.to_upper(), GameState.site_name(GameState.next_site).to_upper()]
 
 
 func _bestiary(which: String) -> String:
@@ -235,4 +283,19 @@ func _bestiary(which: String) -> String:
 		return "REEF SHARK  (Carcharhinus sp.)\nPatrols the reef. Circles before it charges: when it stops,\nfaces you and thrashes its tail, it is coming. It will chase\na fleeing diver and it is faster than you.\nCOUNTER: get somewhere it cannot fit. Shelters, tight arches,\nthe bell. It smells blood from far away.\n"
 	if which.begins_with("EEL") or which.begins_with("MORAY"):
 		return "GIANT MORAY  (Gymnothorax sp.)\nLives in holes in the reef walls and never leaves them.\nGlowing eyes and a hiss mean you are too close. Linger and\nit WILL come out - up to 5 m - to bite.\nCOUNTER: keep your distance. Take another channel.\n"
-	return "BESTIARY - known species\n  SHARK\n  MORAY\nType BESTIARY <NAME>.\n"
+	if which.begins_with("DIVER") or which.begins_with("HAUNT") or which.begins_with("DROWN"):
+		return "THE DROWNED DIVER  (Margaret Hale, 1931)\nHard-hat diver lost salvaging the wreck. Something still walks\nher decks in his suit. You will HEAR him first: a regulator\nbreathing in the dark. His bubbles rise through the decks.\nGreen portholes: searching. RED: aiming. Move.\nHe reloads slowly. He never leaves the ship, but he will shoot\nout of windows and hatches.\nCOUNTER: break line of sight, change rooms, get out of his\nsearch area. Headlamp off and he sees less. 3 spears drive\nhim off for a while.\n"
+	return "BESTIARY - known species\n  SHARK\n  MORAY\n  DIVER\nType BESTIARY <NAME>.\n"
+
+
+func _refocus() -> void:
+	if not is_inside_tree():
+		return
+	_cmd.grab_focus()
+	_cmd.edit()
+
+
+## Clicking anywhere on the terminal puts you back in the input line.
+func _gui_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and (event as InputEventMouseButton).pressed:
+		_refocus()

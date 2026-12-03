@@ -70,9 +70,42 @@ const FLARE_ENERGY := 2.2
 const REEF_SCRAP_MIN := 12
 const REEF_SCRAP_MAX := 16
 
+# --- Dive sites: [id, TERMINAL NAME, depth, danger, route cost, unlocked] ---
+const SITES := [
+	["reef", "CORAL REEF", "18-40 m", "sharks, eels", 0, true],
+	["wreck", "SHIPWRECK", "38 m", "the diver", 0, true],
+	["depths", "THE DEPTHS", "deep", "???", 0, false],
+]
+
+# --- Shipwreck (Phase 6) ---
+const WRECK_SCRAP_MIN := 15
+const WRECK_SCRAP_MAX := 20
+const DIVER_WANDER_SPEED := 1.4
+const DIVER_HUNT_SPEED := 3.0            # slower than you sprint (4.2+), faster than you swim tired
+const DIVER_SIGHT := 22.0                # sees you this far in a lit room / with clear water
+const DIVER_SIGHT_LAMP := 34.0           # ... or this far if your headlamp is on
+const DIVER_FOV_DEG := 140.0
+const DIVER_HEAR := 9.0                  # hears you sprinting / knocking things within this
+const DIVER_AIM_TIME := 1.1              # telegraph: helmet lights go red, a click and a hiss
+const DIVER_RELOAD := 5.5                # slow reload: your window to run
+const DIVER_SPEAR_SPEED := 16.0
+const DIVER_SPEAR_DAMAGE := 35.0
+const DIVER_SHOOT_RANGE := 18.0
+const DIVER_SEARCH_TIME := 14.0          # how long he searches after losing you
+const DIVER_GRAB_RANGE := 1.4
+const DIVER_GRAB_DAMAGE := 20.0
+const DIVER_HITS_TO_BANISH := 3          # spear hits that make him dissolve for a while
+const DIVER_BANISH_TIME := 60.0
+const DIVER_SPAWN_DELAY := 20.0          # quiet for the first moments of a dive
+
 # --- Shark (reef) ---
 const SHARK_SPAWN_DELAY_FIRST := 35.0   # seconds into the first dive of a quota before it shows up
 const SHARK_SPAWN_DELAY := 20.0         # later dives
+const SHARK_COUNT := 3                  # one per territory
+const SHARK_SPAWN_STAGGER := 15.0       # seconds between each shark arriving
+const SHARK_TERRITORY_DIST := 52.0      # territory centres, this far from the bell (120 deg apart)
+const SHARK_TERRITORY_R := 40.0         # territory radius; the landing is left out of all of them
+const SHARK_LEASH := 10.0               # follows you at most this far out of its territory
 const SHARK_PATROL_SPEED := 3.0
 const SHARK_CIRCLE_SPEED := 4.4
 const SHARK_CHARGE_SPEED := 14.0
@@ -104,10 +137,10 @@ const EEL_WATCH_RANGE := 8.0       # head comes out, eyes glow, hiss
 const EEL_PROVOKE_RANGE := 6.0     # hanging around inside this makes it angry...
 const EEL_PROVOKE_RATE := 0.6      # ...this fast (at point blank; ~2-3 s close up, never at 6 m)
 const EEL_STRIKE_RANGE := 3.0      # this close = instant attack
-const EEL_CHASE_RANGE := 5.0       # how far its jaws reach out of the den
+const EEL_CHASE_RANGE := 7.0       # how far it comes out of the den after you
 const EEL_CHASE_SPEED := 6.2       # faster than swimming, about sprint speed
 const EEL_LUNGE_SPEED := 11.0      # the first burst out of the hole
-const EEL_CHASE_TIME := 5.0
+const EEL_CHASE_TIME := 8.0        # longest it keeps chasing before going home
 const EEL_BITE_DISTANCE := 0.95
 
 

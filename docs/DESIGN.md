@@ -54,27 +54,48 @@
 - Coral Reef (shallow, low danger) — built in Phase 4, rebuilt after feedback as a dense Subnautica-style
   coral maze (Voronoi cells → raised blocks/towers, sinkholes and clearings split by ~3.5 m channels, arches,
   divots). Areas: The Landing, Coral Maze, The Sinkholes, Kelp Forest, The Sunken Sloop, The Drop-off, The Great
-  Arch. The Spine was cut. Fixed layout for now from one seed; random generation later = a new seed per visit. Scrap is weighted by area: the sloop and the
+  Arch. The Spine was cut. **Random layout per visit** (GameState.reef_seed, rolled in World.travel_to): maze,
+dens and landmark placement all come from it; drop-off always west, landing plateau always under the bell. Scrap is weighted by area: the sloop and the
   drop-off ledge use the richer "wreck" pool (risk/reward).
-- Shipwreck (medium) — Phase 6. Depths (very dangerous, dark) — Phase 7.
+- Shipwreck (medium) — built in Phase 6. The cargo steamer *Margaret Hale*, upright on a dark silt plain at 38 m,
+  ~20 m from where the bell lands. Rooms: Chain Locker (forepeak), Cargo Holds 1 and 2 (8 m tall, open cargo
+  hatches on deck, hull breach on Hold 2's starboard side), Engine Room; superstructure aft: Crew Corridor, 3 crew
+  cabins, Galley, Mess Hall (floor hatch down to the engine room), Captain's Cabin, Radio Room, Stairwell, The Bridge
+  (blown-out windows, wing door). Fixed layout (not random). ~82% of scrap spawns inside, weighted to the deep rooms
+  (engine room, captain's cabin, bridge); the rest in the debris field. Wreck-only scrap: Brass Porthole, Pocket Watch,
+  Ship's Wheel (2H). Choose the site with ROUTE on the terminal; the helm sails there (free until Phase 8 adds costs).
+  You can switch site between dives; remaining dives carry over.
+- Depths (very dangerous, dark) — Phase 7.
 
 ## Monsters (each has a *different* counter)
-- **Shark (reef) — built:** patrol → circling (tightening) → telegraph (stop, face you, tail thrash, sting) → charge
+- **Three sharks (reef) — built:** one per territory (3 non-overlapping discs, r 40 m, centres 52 m from the bell,
+  120° apart, rotated by the seed). They patrol only their territory, only start a hunt if you're inside it,
+  follow you at most 10 m past its edge (SHARK_LEASH), and only one shark hunts at a time (a shared "hunter" token).
+- **Shark behaviour:** patrol → circling (tightening) → telegraph (stop, face you, tail thrash, sting) → charge
   → bite (30) → retreat. If you flee it chases (5.6 → 6.8 m/s over 8 s) and lunges when it gets within 9 m, so you
   can't simply out-swim it in open water (only a sprint in flippers can). Too big for gaps under ~1.7 m: shelters
   have 1.4 m doors, the bell door is 1.1 m, some arches and overhangs are tight. Gives up after ~9 s unable to reach
   you. Under 70 HP you leave a blood trail and it detects you from 1.6x further away.
 - **Giant moray (reef) — built:** lives in a den in the coral wall, never leaves it. Hidden → watching (head out,
-  amber eyes, hiss, within 8 m; lingering within 6 m builds anger) → provoked chase (red eyes, surges up to 5 m out
-  of the hole, 20 damage bite) → retract (3 s cooldown). Counter: keep your distance.
-- **Haunted diver (wreck):** hunts you, spear gun with slow reload, can't leave the wreck. You hear his
-  regulator breathing and see his bubbles first. Counter: break line of sight, change rooms, leave his search radius.
+  amber eyes, hiss, within 8 m; lingering within 6 m builds anger) → provoked chase (red eyes, comes up to 7 m out
+  of the hole for up to 8 s, 20 damage bite) → retract (3 s cooldown). 9 m body; the hidden part runs back into
+  the rock and down. Counter: keep your distance.
+- **Bell door — built:** hinged, porthole window; shut while travelling, open on deck/seafloor.
+- **Haunted diver (wreck) — built:** brass Mark V helmet, cut air hose, spear gun. Moves only along the wreck's
+  room graph, so he can never leave the ship, but shoots out of windows, hatches and the breach. Breathing loop
+  (audible ~30 m) and bubble bursts that rise through the decks. Wander → investigate (hears you sprint within 9 m)
+  → hunt (sees you within 22 m, 34 m if your headlamp is on, 140° view) → aim (1.1 s, portholes go red, ratchet
+  click; locks 0.3 s before firing; breaking line of sight cancels it) → fire (35 damage, 16 m/s, dodgeable) →
+  5.5 s reload (portholes flicker). Shove at arm's length (20). Loses you → searches your last spot and the rooms
+  next to it for 14 s → wanders. 3 spear-gun hits banish him for 60 s; he re-forms far from you. Quiet for the
+  first 20 s of a dive. Counter: break line of sight, change rooms, leave his search radius, lamp off.
 - **Octopus (depths):** camouflaged in rocks, fast ambush, grab that slowly kills. Counter: **light** — a strong
   headlamp or a flare makes it let go / back off. Solo needs a struggle/escape mechanic.
 
 ## Scrap
 Rubber Duck, "World's Best Dad" Mug, A Whole Toilet (2H), Porcelain Doll, Ship's Bell (2H), Message in a Bottle
-($5–200 random), Gold Tooth, Waterlogged Laptop, Mannequin Head, Captain's Hat, Treasure Chest (2H, depths only).
+($5–200 random), Gold Tooth, Waterlogged Laptop, Mannequin Head, Captain's Hat, Treasure Chest (2H, depths only),
+Brass Porthole, Pocket Watch, Ship's Wheel (2H) (wreck only).
 
 ## Later ideas (kept for later phases)
 - Decompression sickness (ascending too fast from the depths hurts).

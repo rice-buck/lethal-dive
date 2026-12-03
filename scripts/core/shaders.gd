@@ -267,6 +267,49 @@ void fragment() {
 """)
 
 
+## Rusted steel for the shipwreck: vertex-colour paint broken up by rust blooms, vertical rust
+## streaks running down from edges, grime, and pale barnacle speckles. World-space, no UVs needed.
+static func rust() -> ShaderMaterial:
+	return _mat("rust", """
+shader_type spatial;
+varying vec3 wp;
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float vnoise(vec2 p) {
+	vec2 i = floor(p);
+	vec2 f = fract(p);
+	f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+float tri_noise(vec3 p, vec3 n, float s) {
+	vec3 w = abs(n);
+	w /= (w.x + w.y + w.z);
+	return vnoise(p.yz * s) * w.x + vnoise(p.xz * s) * w.y + vnoise(p.xy * s) * w.z;
+}
+void vertex() {
+	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+}
+void fragment() {
+	vec3 n = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
+	vec3 base = COLOR.rgb;
+	float bloom = tri_noise(wp, n, 0.7) * 0.6 + tri_noise(wp, n, 2.3) * 0.4;
+	vec3 rust_c = mix(vec3(0.3, 0.17, 0.09), vec3(0.46, 0.27, 0.12), vnoise(wp.xz * 3.1 + wp.y));
+	vec3 c = mix(base, rust_c, smoothstep(0.45, 0.75, bloom));
+	// Streaks: stretched noise along Y on walls.
+	float side = 1.0 - abs(n.y);
+	float streak = vnoise(vec2((wp.x + wp.z) * 3.5, wp.y * 0.35));
+	c = mix(c, rust_c * 0.8, smoothstep(0.62, 0.85, streak) * side * 0.8);
+	// Grime + silt on upward faces.
+	c *= mix(0.65, 1.0, vnoise(wp.xz * 0.9 + 7.0));
+	c = mix(c, vec3(0.42, 0.4, 0.33), smoothstep(0.55, 0.95, n.y) * 0.55);
+	float barn = smoothstep(0.9, 0.97, vnoise(wp.xz * 23.0 + vec2(wp.y * 17.0, wp.y * 9.0)));
+	c = mix(c, vec3(0.55, 0.53, 0.47), barn * 0.35);
+	ALBEDO = c;
+	ROUGHNESS = 0.88;
+	SPECULAR = 0.25;
+}
+""")
+
+
 ## GPU-animated fish school (see FishSchool). Each instance's custom data = (offset or home xyz, seed).
 static func fish_school() -> ShaderMaterial:
 	return _mat("fish_school", """

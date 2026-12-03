@@ -167,6 +167,11 @@ func _ready() -> void:
 		get_tree().quit()
 		return
 
+	if set_name == "wreck":
+		await _wreck_shots()
+		get_tree().quit()
+		return
+
 	if set_name == "shop":
 		# Phase 5: drone bringing a crate, the crate on the pad, gear in hand, headlamp in the dark.
 		Dev.fast_bell = false
@@ -393,3 +398,90 @@ func _eel_shots(reef: ReefSite) -> void:
 	best._cool = 0.0
 	await frames(3)
 	await shot("35b_eel_lunge")
+
+
+func _wreck_shots() -> void:
+	Dev.fast_bell = true
+	GameState.next_site = "wreck"
+	w.dev_sail("wreck")
+	await wait(1.0)
+	while w._busy or not (w.location is WreckSite):
+		await frames(5)
+	await frames(10)
+	w.dev_teleport("bell")
+	await frames(2)
+	w.bell._lever_use(w.player)
+	while w.bell.bell_state != DivingBell.BellState.BOTTOM:
+		await frames(4)
+	await frames(10)
+	for id in ["flippers", "tank_95", "headlamp_pro"]:
+		var g := ItemDB.create_item(id, GameState.rng)
+		if w.player.give_item(g):
+			w.player.equip(g as Gear)
+	var site := w.location as WreckSite
+	var wr := site.wreck
+	var d := site.diver
+	d.set_physics_process(false)
+	d.visible = false
+	var G := func(lp: Vector3) -> Vector3: return wr.to_global(lp)
+	# From the landing toward the wreck.
+	var bz := w.bell.global_position
+	look(bz + Vector3(3.0, 0.5, -6.0), G.call(Vector3(0, 6, 6)) - Vector3(0, 1.55, 0))
+	await frames(16)
+	await shot("80_wreck_from_landing")
+	# Overview from up off the starboard bow.
+	look(G.call(Vector3(-22, 18, 26)), G.call(Vector3(-2, 6, 0)) - Vector3(0, 1.55, 0))
+	await frames(16)
+	await shot("81_wreck_overview")
+	look(G.call(Vector3(30, 14, 18)), G.call(Vector3(14, 8, 0)) - Vector3(0, 1.55, 0))
+	await frames(16)
+	await shot("81b_wreck_stern")
+	# The hull breach from outside.
+	look(G.call(Vector3(4.5, 0.6, 13.0)), G.call(Vector3(4.5, 2.4, 6.0)) - Vector3(0, 1.55, 0))
+	await frames(14)
+	await shot("82_hull_breach")
+	w.player.toggle_lamp()
+	# Inside the holds, lamp on.
+	look(G.call(Vector3(6.0, 0.6, 3.5)), G.call(Vector3(-8.0, 1.6, -1.0)) - Vector3(0, 1.55, 0))
+	await frames(14)
+	await shot("83_cargo_hold")
+	look(G.call(Vector3(11.5, 0.6, 4.6)), G.call(Vector3(19.0, 2.0, -2.0)) - Vector3(0, 1.55, 0))
+	await frames(14)
+	await shot("84_engine_room")
+	look(G.call(Vector3(11.0, 8.4, 0.0)), G.call(Vector3(24.0, 9.0, 0.0)) - Vector3(0, 1.55, 0))
+	await frames(14)
+	await shot("85_corridor")
+	look(G.call(Vector3(14.0, 11.3, 4.0)), G.call(Vector3(19.0, 12.0, -4.0)) - Vector3(0, 1.55, 0))
+	await frames(14)
+	await shot("86_captains_cabin")
+	look(G.call(Vector3(24.0, 14.3, -4.5)), G.call(Vector3(19.0, 15.6, 2.0)) - Vector3(0, 1.55, 0))
+	await frames(14)
+	await shot("87_bridge")
+	# The diver: searching (green) and aiming (red), seen from across the mess hall.
+	d.visible = true
+	d.global_position = G.call(Vector3(21.5, 9.2, -2.5))
+	d._yaw = wr.global_rotation.y - PI * 0.5
+	d._t = 1.0
+	d._animate(0.016)
+	look(G.call(Vector3(16.0, 8.4, -2.6)), d.global_position + Vector3(0, -0.9, 0))
+	await frames(16)
+	await shot("88_diver")
+	d.state = HauntedDiver.S.AIM
+	d._aim_point = w.player.camera.global_position
+	for i in 30:
+		d._animate(0.05)
+	await frames(6)
+	await shot("89_diver_aiming")
+	# Close-up.
+	look(d.global_position + (d.global_transform.basis * Vector3(0.4, 0, -2.2)) - Vector3(0, 1.3, 0), d.global_position + Vector3(0, -0.6, 0))
+	await frames(10)
+	await shot("89b_diver_close")
+	# Terminal.
+	w.player.toggle_lamp()
+	main.hud.visible = true
+	w.open_terminal()
+	await frames(4)
+	var term := main.hud._modal as TerminalUI
+	term._on_submit("sites")
+	await wait(1.0)
+	await shot("79_terminal_sites")
