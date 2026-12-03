@@ -45,13 +45,47 @@ func _ready() -> void:
 	w.bell._lever_use(w.player)
 	await wait(0.3)
 	check(w.bell.bell_state == DivingBell.BellState.DESCENDING, "bell descending")
+	var shut_seen := false
+	var escaped := false
 	for i in 40:
 		await wait(0.25)
+		if w.bell.door_closed():
+			shut_seen = true
+			# Try to swim out through the door while it's going down.
+			if i < 8:
+				var door_out := w.bell.global_transform * Vector3(0, 0.2, -2.6)
+				var v := (door_out - w.player.global_position).normalized() * 5.0
+				for f in 10:
+					w.player.velocity = v
+					w.player.move_and_slide()
+				if not w.bell.is_point_inside(w.player.global_position + Vector3(0, 0.9, 0)):
+					escaped = true
 		if w.bell.bell_state == DivingBell.BellState.BOTTOM:
 			break
+	check(shut_seen and not escaped, "door shut on the way down (can't swim out)")
 	check(w.bell.bell_state == DivingBell.BellState.BOTTOM, "bell reached bottom")
+	await wait(1.2)
+	check(not w.bell.door_closed(), "door opens on the seafloor")
 	check(w.bell.is_point_inside(w.player.global_position + Vector3(0, 0.9, 0)), "player rode the bell down")
 	check(w.location.get_items().size() >= Balance.REEF_SCRAP_MIN, "scrap spawned (%d)" % w.location.get_items().size())
+
+	print("-- unstick")
+	var rk: Array = (w.location as ReefSite)._rocks[5]
+	var rock_c: Vector3 = rk[0]
+	w.player.teleport(rock_c + Vector3(0, float(rk[1]) * 0.2, 0), 0.0)
+	var stuck_from := w.player.global_position
+	for i in 20:
+		await wait(0.1)
+		w.player._check_stuck(0.1, Vector3.FORWARD, w.player.global_position)
+	var q := PhysicsShapeQueryParameters3D.new()
+	var cap := CapsuleShape3D.new()
+	cap.radius = 0.34
+	cap.height = 1.7
+	q.shape = cap
+	q.collision_mask = Layers.WORLD
+	q.transform = Transform3D(Basis(), w.player.global_position + Vector3(0, 0.85, 0))
+	var free := w.player.get_world_3d().direct_space_state.intersect_shape(q, 1).is_empty()
+	check(free, "diver wedged in a rock gets popped free (moved %.1f m)" % w.player.global_position.distance_to(stuck_from))
 
 	print("-- swim + pick up")
 	w.dev_teleport("scrap")

@@ -39,9 +39,16 @@ var _stuck_t := 0.0
 var _reach_shape := SphereShape3D.new()
 var _debug: Label3D
 var _rng := RandomNumberGenerator.new()
+## Territory: each shark patrols its own patch of reef and won't follow you far out of it.
+var home := Vector3.ZERO        # territory centre (y ignored)
+var home_r := 40.0
+## Only one shark hunts you at a time (no ganging up). Whoever holds this is the hunter.
+static var _hunter: Shark = null
 
 
-func build(w: World, s: Location, pos: Vector3) -> void:
+func build(w: World, s: Location, pos: Vector3, territory: Vector3 = Vector3.INF, territory_r: float = 40.0) -> void:
+	home = pos if territory == Vector3.INF else territory
+	home_r = territory_r
 	world = w
 	site = s
 	name = "Shark"
@@ -121,7 +128,7 @@ func _physics_process(delta: float) -> void:
 			if global_position.distance_to(_target) < 5.0 or _stuck_t > 2.5:
 				_pick_waypoint()
 			desired = (_target - global_position).normalized()
-			if valid and dist < detect and _los:
+			if valid and dist < detect and _los and _in_territory(player_pos, 0.0) and _can_hunt():
 				_enter(S.CIRCLE)
 		S.CIRCLE:
 			speed = Balance.SHARK_CIRCLE_SPEED
@@ -134,6 +141,8 @@ func _physics_process(delta: float) -> void:
 			desired = (orbit - global_position).normalized()
 			if not valid or dist > Balance.SHARK_GIVE_UP_RADIUS:
 				_enter(S.PATROL)
+			elif not _in_territory(player_pos, Balance.SHARK_LEASH):
+				_enter(S.RETREAT)   # you left its patch of reef
 			elif dist > r + 7.0 and _reachable:
 				_enter(S.CHASE)
 			elif not _reachable:
@@ -153,6 +162,8 @@ func _physics_process(delta: float) -> void:
 			desired = (lead - global_position).normalized()
 			if not valid or dist > Balance.SHARK_GIVE_UP_RADIUS:
 				_enter(S.PATROL)
+			elif not _in_territory(player_pos, Balance.SHARK_LEASH):
+				_enter(S.RETREAT)
 			elif not _reachable and _los:
 				_no_reach_t += delta
 				if _no_reach_t > Balance.SHARK_LOSE_INTEREST_TIME:
@@ -204,6 +215,10 @@ func _physics_process(delta: float) -> void:
 			away.y = 0.0
 			if away.length() < 0.1:
 				away = Vector3.FORWARD
+			# Head back home if it's strayed out of its territory, otherwise just away from you.
+			var to_home := Vector3(home.x - global_position.x, 0.0, home.z - global_position.z)
+			if to_home.length() > home_r * 0.6:
+				away = to_home
 			desired = (away.normalized() + Vector3(0, 0.15, 0)).normalized()
 			if _state_t > Balance.SHARK_RETREAT_TIME:
 				_enter(S.PATROL)
@@ -223,6 +238,10 @@ func _physics_process(delta: float) -> void:
 func _enter(s: S) -> void:
 	state = s
 	_state_t = 0.0
+	if s == S.CIRCLE or s == S.CHASE or s == S.TELEGRAPH or s == S.CHARGE:
+		_hunter = self
+	elif _hunter == self:
+		_hunter = null
 	match s:
 		S.CIRCLE:
 			if _circle_time <= 0.0 or _circle_time > Balance.SHARK_CIRCLE_TIME_MAX + 0.01:
@@ -253,6 +272,8 @@ func on_speared(dmg: float, dir: Vector3) -> void:
 	if health <= 0.0:
 		state = S.DEAD
 		_state_t = 0.0
+		if _hunter == self:
+			_hunter = null
 		remove_from_group("monsters")
 		collision_layer = 0
 		GameState.toast("The shark is dead.", 3.0)
@@ -312,17 +333,33 @@ func _bite(p: Player) -> void:
 	p.take_hit(Balance.SHARK_BITE_DAMAGE, "Mauled by a shark", global_position)
 
 
+func _in_territory(p: Vector3, margin: float) -> bool:
+	return Vector2(p.x - home.x, p.z - home.z).length() < home_r + margin
+
+
+func _can_hunt() -> bool:
+	return _hunter == null or _hunter == self or not is_instance_valid(_hunter) or _hunter.state == S.DEAD \
+		or _hunter.state == S.PATROL or _hunter.state == S.RETREAT
+
+
+func _exit_tree() -> void:
+	if _hunter == self:
+		_hunter = null
+
+
 func _pick_waypoint() -> void:
 	for attempt in 12:
-		var x := _rng.randf_range(-85.0, 85.0)
-		var z := _rng.randf_range(-85.0, 85.0)
+		var a := _rng.randf() * TAU
+		var rr := sqrt(_rng.randf()) * home_r * 0.9
+		var x := clampf(home.x + cos(a) * rr, -88.0, 88.0)
+		var z := clampf(home.z + sin(a) * rr, -88.0, 88.0)
 		var floor_y := site.height_at(x, z)
 		var y := minf(floor_y + _rng.randf_range(3.0, 8.0), -4.0)
 		var cand := Vector3(x, y, z)
-		if cand.distance_to(global_position) > 20.0:
+		if cand.distance_to(global_position) > minf(20.0, home_r * 0.6):
 			_target = cand
 			return
-	_target = global_position + Vector3(_rng.randf_range(-20, 20), 0, _rng.randf_range(-20, 20))
+	_target = Vector3(home.x, global_position.y, home.z)
 
 
 # ------------------------------------------------------------------ senses
@@ -428,5 +465,5 @@ func threat_to(p: Player) -> float:
 
 
 func get_inspect_text() -> String:
-	return "Shark — %s (%.1fs)\nreachable %s   line of sight %s   no-reach %.1fs\nhealth %.0f   speed %.1f m/s" % [
-		S.keys()[state], _state_t, _reachable, _los, _no_reach_t, health, velocity.length()]
+	return "Shark — %s (%.1fs)%s\nreachable %s   line of sight %s   no-reach %.1fs\nhealth %.0f   speed %.1f m/s   territory r %.0f m" % [
+		S.keys()[state], _state_t, "  HUNTING" if _hunter == self else "", _reachable, _los, _no_reach_t, health, velocity.length(), home_r]

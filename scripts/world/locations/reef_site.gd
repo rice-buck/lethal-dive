@@ -8,11 +8,11 @@ extends Location
 ## Winding ~4 m sand channels run between the cells, so the reef reads as a maze of walls.
 ## Around that: the Kelp Forest (south), the Drop-off (west, terraced cliff into the dark),
 ## the Landing (bell plateau), the Sunken Sloop and the Great Arch.
-## Monsters: one roaming shark (arrives some time into each dive) and eels in dens on the reef.
+## Monsters: three sharks, each patrolling its own third of the reef (they arrive one by one into
+## each dive, and only one hunts you at a time), and moray eels in dens on the reef walls.
 ##
-## Everything comes from LAYOUT_SEED, so turning this into a random map later = a new seed per visit.
-
-const LAYOUT_SEED := 20261202
+## Everything comes from one seed (GameState.reef_seed), rolled fresh every time you sail to the
+## reef: a new maze, new landmark spots, new dens. The three dives of a visit share the layout.
 const SIZE := 240.0
 const CELL := 1.5
 const LANDING_Y := -24.0
@@ -20,10 +20,12 @@ const BELL_XZ := Vector2(0.0, 12.9)
 const VCELL := 21.0           # Voronoi cell size
 const CH_HALF := 1.7          # half channel width
 const WALL := 1.4             # wall slope width
-const KELP := Vector2(-4.0, 76.0)
 const KELP_R := Vector2(42.0, 28.0)
-const SLOOP := Vector2(-32.0, 44.0)
-const ARCH := Vector2(30.0, -64.0)
+var LAYOUT_SEED := 20261202
+# Landmarks (picked from the seed in _pick_landmarks).
+var KELP := Vector2(-4.0, 76.0)
+var SLOOP := Vector2(-32.0, 44.0)
+var ARCH := Vector2(30.0, -64.0)
 const CLIFF_X := -54.0
 
 enum Cell { BLOCK, TALL, PIT, CLEARING }
@@ -52,6 +54,8 @@ var _eels: Array = []
 var _placements: Dictionary = {}
 var _coral_body: StaticBody3D
 var _shark_timer := -1.0
+var _sharks_spawned := 0
+var shark_homes: Array = []     # territory centres (one per shark), from the seed
 var _ambient: AmbientLife
 
 
@@ -76,6 +80,9 @@ func _init() -> void:
 func build(w: World) -> void:
 	super.build(w)
 	name = "CoralReef"
+	LAYOUT_SEED = GameState.reef_seed
+	_pick_landmarks()
+	_pick_territories()
 	noise.seed = LAYOUT_SEED
 	noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
 	noise.frequency = 0.012
@@ -257,6 +264,35 @@ func _toward_channel(x: float, z: float) -> Vector3:
 
 
 # ------------------------------------------------------------------ terrain
+
+## Kelp forest on the north or south side, the wreck west of the landing, the arch opposite the kelp.
+## The drop-off is always the west edge (the boat anchors facing it).
+func _pick_landmarks() -> void:
+	var r := RandomNumberGenerator.new()
+	r.seed = LAYOUT_SEED * 7 + 3
+	var kelp_side := -1.0 if r.randf() < 0.5 else 1.0
+	KELP = Vector2(r.randf_range(-8.0, 34.0), kelp_side * r.randf_range(66.0, 76.0))
+	# Keep the wreck's sandy hollow well away from the landing, so the reef right around the bell is
+	# always solid maze (a hollow next to the landing plateau made the start area look bare).
+	var bell := Vector2(BELL_XZ.x, BELL_XZ.y)
+	for attempt in 20:
+		SLOOP = Vector2(r.randf_range(-42.0, -26.0), (-1.0 if r.randf() < 0.5 else 1.0) * r.randf_range(30.0, 62.0))
+		if SLOOP.distance_to(bell) >= 46.0 and SLOOP.distance_to(KELP) > 34.0:
+			break
+	ARCH = Vector2(r.randf_range(12.0, 52.0), -kelp_side * r.randf_range(50.0, 70.0))
+
+
+## Three shark territories, 120 deg apart around the landing. They don't overlap, and none of them
+## covers the bell's plateau.
+func _pick_territories() -> void:
+	shark_homes.clear()
+	var base := float(LAYOUT_SEED % 360) * PI / 180.0
+	for i in Balance.SHARK_COUNT:
+		var a := base + TAU * float(i) / float(Balance.SHARK_COUNT)
+		var c := Vector2(BELL_XZ.x, BELL_XZ.y) + Vector2(cos(a), sin(a)) * Balance.SHARK_TERRITORY_DIST
+		c = c.clamp(Vector2(-70, -70), Vector2(70, 70))
+		shark_homes.append(Vector3(c.x, 0.0, c.y))
+
 
 func _build_terrain() -> void:
 	_n = int(SIZE / CELL)
@@ -714,15 +750,15 @@ func _scatter_flora() -> void:
 				elif r < 0.36:
 					var bs := s * _layout.randf_range(0.7, 1.2)
 					_place("brain", _layout.randi() % 2, Transform3D(yaw.scaled(Vector3.ONE * bs), pos - Vector3(0, 0.15, 0)), c.lerp(Color(0.85, 0.75, 0.55), 0.45))
-					_collide_sphere(pos + Vector3(0, 0.2 * bs, 0), 0.8 * bs)
+					_collide_sphere(pos + Vector3(0, 0.1 * bs, 0), 0.7 * bs)
 				elif r < 0.47:
 					_place("table", _layout.randi() % 2, Transform3D(yaw.scaled(Vector3.ONE * s), pos), c)
-					_collide_cyl(pos + Vector3(0, 0.78 * s, 0), 1.0 * s, 0.25 * s)
+					# (no collision: wide table discs were snagging divers)
 				elif r < 0.58:
 					_place("tubes", _layout.randi() % 3, Transform3D(yaw.scaled(Vector3.ONE * s), pos), c)
 				elif r < 0.66:
 					_place("sponge", _layout.randi() % 2, Transform3D(yaw.scaled(Vector3.ONE * s), pos), c.lerp(Color(0.9, 0.55, 0.3), 0.4))
-					_collide_cyl(pos + Vector3(0, 0.6 * s, 0), 0.45 * s, 1.2 * s)
+					_collide_cyl(pos + Vector3(0, 0.55 * s, 0), 0.3 * s, 1.0 * s)
 				elif r < 0.76:
 					_place("soft", _layout.randi() % 2, Transform3D(yaw.scaled(Vector3.ONE * s), pos), c)
 				elif r < 0.86:
@@ -993,7 +1029,7 @@ func _build_life() -> void:
 	_ambient.add_ray(Vector3(BELL_XZ.x - 10.0, -14.0, BELL_XZ.y + 18.0), 30.0, -2.0, 2.0)
 	_ambient.add_ray(Vector3(40.0, -12.0, 20.0), 24.0, 1.8, 4.0)
 	_ambient.add_turtle(Vector3(-10.0, -15.0, -20.0), 22.0, 1.2, 0.0)
-	_ambient.add_turtle(Vector3(25.0, -16.0, 50.0), 18.0, -1.0, 3.0)
+	_ambient.add_turtle(Vector3(KELP.x, -16.0, KELP.y * 0.8), 18.0, -1.0, 3.0)   # over the kelp forest
 	for i in 16:
 		var jx := _layout.randf_range(CLIFF_X - 28.0, CLIFF_X - 4.0)
 		var jz := _layout.randf_range(-70.0, 70.0)
@@ -1107,6 +1143,9 @@ func dev_zones() -> Dictionary:
 	if not _eels.is_empty():
 		var e := _eels[0] as Eel
 		z["Eel den"] = e.den_mouth + e.den_dir * 7.0
+	for i in shark_homes.size():
+		var hm: Vector3 = shark_homes[i]
+		z["Shark territory %d" % (i + 1)] = Vector3(hm.x, height_at(hm.x, hm.z) + 9.0, hm.z)
 	return z
 
 
@@ -1121,6 +1160,7 @@ func get_threat(p: Player) -> float:
 
 func start_dive() -> void:
 	_shark_timer = Balance.SHARK_SPAWN_DELAY_FIRST if GameState.dives_done == 0 else Balance.SHARK_SPAWN_DELAY
+	_sharks_spawned = 0
 
 
 func end_dive() -> void:
@@ -1131,8 +1171,31 @@ func end_dive() -> void:
 func _process(delta: float) -> void:
 	if _shark_timer > 0.0 and Dev.monsters:
 		_shark_timer -= delta
-		if _shark_timer <= 0.0 and get_monsters().is_empty():
-			spawn_shark(false)
+		if _shark_timer <= 0.0:
+			# Sharks arrive one at a time, each into its own territory.
+			if _sharks_spawned < shark_homes.size():
+				spawn_territory_shark(_sharks_spawned)
+				_sharks_spawned += 1
+			if _sharks_spawned < shark_homes.size():
+				_shark_timer = Balance.SHARK_SPAWN_STAGGER
+
+
+## A shark for territory `i`, appearing on the side of its patch furthest from the diver.
+func spawn_territory_shark(i: int) -> Shark:
+	var home: Vector3 = shark_homes[i]
+	var pp := world.player.global_position
+	var away := Vector2(home.x - pp.x, home.z - pp.z)
+	if away.length() < 0.1:
+		away = Vector2(1, 0)
+	var spot := Vector2(home.x, home.z) + away.normalized() * Balance.SHARK_TERRITORY_R * 0.6
+	spot = spot.clamp(Vector2(-86, -86), Vector2(86, 86))
+	var pos := Vector3(spot.x, height_at(spot.x, spot.y) + 7.0, spot.y)
+	pos.y = minf(pos.y, -4.0)
+	var s := Shark.new()
+	creatures_root.add_child(s)
+	s.build(world, self, pos, home, Balance.SHARK_TERRITORY_R)
+	s.name = "Shark%d" % (i + 1)
+	return s
 
 
 func spawn_shark(near_player: bool) -> Shark:

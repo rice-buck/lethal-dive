@@ -92,9 +92,9 @@ func _process(delta: float) -> void:
 		var ph: float = tu[4]
 		var a := _t * spd / rad + ph
 		var pos := c + Vector3(cos(a) * rad, sin(a * 0.7) * 1.5, sin(a) * rad)
-		var a2 := a + 0.02
+		var a2 := a + 0.02 * signf(spd)   # look the way it actually moves (speed can be negative)
 		var ahead := c + Vector3(cos(a2) * rad, sin(a2 * 0.7) * 1.5, sin(a2) * rad)
-		mi.global_transform = Transform3D(Basis.looking_at((ahead - pos).normalized(), Vector3.UP, true), pos)
+		mi.global_transform = Transform3D(Basis.looking_at((ahead - pos).normalized(), Vector3.UP), pos)   # nose is -Z
 	for cr in _crabs:
 		var mi: MeshInstance3D = cr[0]
 		var o: Vector3 = cr[1]
@@ -115,11 +115,11 @@ func _process(delta: float) -> void:
 		var ph: float = r[4]
 		var a := _t * spd / rad + ph
 		var pos := c + Vector3(cos(a) * rad, sin(a * 0.5) * 2.0, sin(a) * rad)
-		var a2 := a + 0.02
+		var a2 := a + 0.02 * signf(spd)   # look the way it actually moves (speed can be negative)
 		var ahead := c + Vector3(cos(a2) * rad, sin(a2 * 0.5) * 2.0, sin(a2) * rad)
 		var dir := (ahead - pos).normalized()
 		var bank := -0.25 * signf(spd)
-		mi.global_transform = Transform3D(Basis.looking_at(dir, Vector3.UP, true) * Basis(Vector3.BACK, bank), pos)
+		mi.global_transform = Transform3D(Basis.looking_at(dir, Vector3.UP) * Basis(Vector3.FORWARD, bank), pos)   # nose is -Z
 	for j in _jellies:
 		var mi: MeshInstance3D = j[0]
 		var base: Vector3 = j[1]
@@ -134,7 +134,7 @@ func _process(delta: float) -> void:
 		var ph: float = g[4]
 		var a := _t * spd / rad + ph
 		var pos := c + Vector3(cos(a) * rad, sin(a * 1.7) * 1.5, sin(a) * rad)
-		var a2 := a + 0.02
+		var a2 := a + 0.02 * signf(spd)   # look the way it actually moves (speed can be negative)
 		var ahead := c + Vector3(cos(a2) * rad, sin(a2 * 1.7) * 1.5, sin(a2) * rad)
 		var flap := sin(_t * 6.0 + ph) * 0.25
 		mi.global_transform = Transform3D(Basis.looking_at((ahead - pos).normalized(), Vector3.UP) * Basis(Vector3.FORWARD, 0.3 * signf(spd) + flap * 0.2), pos)

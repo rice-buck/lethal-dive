@@ -12,7 +12,7 @@ extends Node3D
 
 enum S { HIDDEN, WATCH, CHASE, RETRACT }
 
-const BODY_LEN := 6.4          # m of eel (most of it stays in the rock)
+const BODY_LEN := 9.0          # m of eel (most of it stays in the rock until it comes out)
 const CHAIN := 12              # points of the outside chain (head .. den mouth)
 const BODY_PTS := 25           # points sent to the body shader (head .. tail)
 
@@ -52,7 +52,7 @@ func setup(w: World, mouth: Vector3, outward: Vector3, rng_seed: int) -> void:
 		_chain.append(den_mouth - den_dir * 0.02 * float(CHAIN - 1 - i))
 	_build()
 	_head_target = den_mouth - den_dir * 0.3
-	_update_visual(0.0, 1.0)
+	_update_visual(0.0, 1.0, true)
 
 
 ## How far from the den mouth its jaws can reach.
@@ -342,24 +342,48 @@ func _solve_chain() -> void:
 	_chain[n - 2] = j.lerp(den_mouth + den_dir * seg, 0.6)
 
 
-## Point at arc length s from the head: outside the den along the chain, then straight into the rock.
+## Point at arc length s from the head: outside the den along the chain, then back into the hole
+## and down into the reef (so a long eel never pokes out of the far side of a thin rock).
 func _body_point(s: float) -> Vector3:
 	if s >= _out_len:
-		return den_mouth - den_dir * (s - _out_len)
+		var inside := s - _out_len
+		var back := minf(inside, 1.1)
+		return den_mouth - den_dir * back - Vector3(0, maxf(inside - 1.1, 0.0), 0)
 	var seg := _out_len / float(CHAIN - 1)
 	var f := s / seg
 	var i := mini(int(f), CHAIN - 2)
 	return (_chain[i] as Vector3).lerp(_chain[i + 1], f - float(i))
 
 
-func _update_visual(gape: float, delta: float) -> void:
+func _update_visual(gape: float, delta: float, snap: bool = false) -> void:
+	# Place the head first: the neck is built from the head's transform below.
+	var h: Vector3 = _chain[0]
+	var hdir := h - _body_point(0.35)
+	if state == S.WATCH or state == S.CHASE:
+		hdir = hdir.normalized().lerp(((world.player.global_position + Vector3(0, 1.0, 0)) - h).normalized(), 0.35)
+	if hdir.length() < 0.001 or absf(hdir.normalized().dot(Vector3.UP)) > 0.98:
+		hdir = den_dir
+	var want := Basis.looking_at(hdir.normalized(), Vector3.UP)
+	var cur := _head.global_transform.basis.orthonormalized()
+	var k := 1.0 if snap else clampf(delta * 10.0, 0.0, 1.0)
+	_head.global_transform = Transform3D(cur.slerp(want, k), h)
+	_jaw.rotation.x = lerpf(_jaw.rotation.x, -0.75 * gape, clampf(delta * 14.0, 0.0, 1.0))
+
 	var neck := 0.32
 	var pts := PackedVector3Array()
 	pts.resize(BODY_PTS)
 	var swim := 1.0 if state == S.CHASE else 0.35
+	# The neck grows out of the back of the head (whatever way the head is turned) and blends into
+	# the chain over the first metre, so the head can never look detached from the body.
+	var hx := _head.global_transform
+	var head_back := hx * Vector3(0, -0.01, 0.3)
+	var head_z := hx.basis.z.normalized()
 	for i in BODY_PTS:
 		var s := neck + (BODY_LEN - neck) * float(i) / float(BODY_PTS - 1)
 		var p := _body_point(s)
+		var along := s - neck
+		if along < 1.0:
+			p = (head_back + head_z * along).lerp(p, smoothstep(0.0, 1.0, along))
 		# A slow side-to-side undulation on the part that's outside.
 		if s < _out_len:
 			var dir := (_body_point(maxf(s - 0.1, 0.0)) - _body_point(s + 0.1))
@@ -368,17 +392,6 @@ func _update_visual(gape: float, delta: float) -> void:
 				p += side.normalized() * sin(_t * 6.0 * swim - s * 2.4) * 0.06 * swim * minf(s, 1.0)
 		pts[i] = p
 	_body_mat.set_shader_parameter("pts", pts)
-	var h: Vector3 = _chain[0]
-	var hdir := h - _body_point(0.35)
-	if state == S.WATCH or state == S.CHASE:
-		hdir = hdir.lerp((world.player.global_position + Vector3(0, 1.0, 0)) - h, 0.6)
-	if hdir.length() > 0.001 and absf(hdir.normalized().dot(Vector3.UP)) < 0.98:
-		var cur := _head.global_transform.basis.orthonormalized()
-		var want := Basis.looking_at(hdir.normalized(), Vector3.UP)
-		_head.global_transform = Transform3D(cur.slerp(want, clampf(delta * 10.0, 0.0, 1.0)), h)
-	else:
-		_head.global_position = h
-	_jaw.rotation.x = lerpf(_jaw.rotation.x, -0.75 * gape, clampf(delta * 14.0, 0.0, 1.0))
 
 
 ## Spear support: morays have no physics body, so spears ask whether their path crosses the eel.

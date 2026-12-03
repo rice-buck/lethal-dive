@@ -64,6 +64,109 @@ func _ready() -> void:
 		get_tree().quit()
 		return
 
+	if set_name == "ov":
+		Dev.fast_bell = true
+		w.dev_teleport("bell")
+		await frames(2)
+		w.bell._lever_use(w.player)
+		while w.bell.bell_state != DivingBell.BellState.BOTTOM:
+			await frames(4)
+		for sd in [20261202, 4242]:
+			GameState.reef_seed = sd
+			w._load_location("reef")
+			await frames(3)
+			var ro := w.location as ReefSite
+			var ep := Vector3(10.0, -12.0, -8.0)
+			look(ep - Vector3(0, 1.55, 0), Vector3(14.0, ro.height_at(14.0, -30.0), -30.0))
+			await frames(12)
+			await shot("90_ov_%d" % sd)
+			var dz: Vector3 = ro.dev_zones()["Coral Maze"]
+			look(dz - Vector3(0, 1.55, 0) + Vector3(0, -2.0, 0), dz + Vector3(8, -4, -8))
+			await frames(12)
+			await shot("91_maze_%d" % sd)
+		get_tree().quit()
+		return
+
+	if set_name == "under":
+		Dev.fast_bell = true
+		w.dev_teleport("bell")
+		await frames(2)
+		w.bell._lever_use(w.player)
+		while w.bell.bell_state != DivingBell.BellState.BOTTOM:
+			await frames(4)
+		var ru := w.location as ReefSite
+		var lp := Vector3(ru.BELL_XZ.x + 6.0, ReefSite.LANDING_Y + 3.0, ru.BELL_XZ.y + 14.0)
+		look(lp, Vector3(0, -2.0, 0))
+		await frames(20)
+		await shot("80_boat_from_below")
+		get_tree().quit()
+		return
+
+	if set_name == "p6swim":
+		Dev.fast_bell = true
+		w.dev_teleport("bell")
+		await frames(2)
+		w.bell._lever_use(w.player)
+		while w.bell.bell_state != DivingBell.BellState.BOTTOM:
+			await frames(4)
+		var r7 := w.location as ReefSite
+		var sp7: Vector3 = r7.dev_zones()["Coral Maze"]
+		look(sp7 - Vector3(0, 1.55, 0), sp7 + Vector3(0, -0.5, -6.0))
+		await frames(3)
+		w.player.set_physics_process(false)
+		w.player.mode = Player.Mode.SWIM
+		for ph in [0.0, 1.6, 3.2, 4.7]:
+			for i in 25:
+				w.player.velocity = w.player.global_transform.basis.z * 3.0
+				await frames(1)
+			w.player.rig._stroke = ph
+			await frames(2)
+			await shot("74_back_%d" % int(ph * 10))
+		get_tree().quit()
+		return
+
+	if set_name == "p6":
+		# Bell door open on deck, shut on the way down (from inside), back-swim arms, a moray coming out.
+		var bz := w.bell.global_position
+		look(bz + Vector3(1.6, -0.2, -5.5) , bz + Vector3(0, 1.3, -1.8))
+		await frames(8)
+		await shot("70_bell_door_open")
+		w.dev_teleport("bell")
+		await frames(2)
+		w.bell._lever_use(w.player)
+		await frames(20)
+		var bz2 := w.bell.global_position
+		look(bz2 + Vector3(-0.2, 0.0, 0.9), bz2 + Vector3(0.0, 1.5, -1.8))
+		while w.bell.global_position.y > Balance.WATER_Y - 8.0 and w.bell.bell_state == DivingBell.BellState.DESCENDING:
+			await frames(2)
+		bz2 = w.bell.global_position
+		look(bz2 + Vector3(-0.2, 0.0, 0.9), bz2 + Vector3(0.0, 1.5, -1.8))
+		await frames(4)
+		await shot("71_door_shut_descending")
+		while w.bell.bell_state != DivingBell.BellState.BOTTOM:
+			await frames(4)
+		await frames(20)
+		var r6 := w.location as ReefSite
+		var sp6: Vector3 = r6.dev_zones()["Coral Maze"]
+		look(sp6 - Vector3(0, 1.55, 0), sp6 + Vector3(0, -0.5, -6.0))
+		await frames(3)
+		w.player.set_physics_process(false)
+		w.player.mode = Player.Mode.SWIM
+		for i in 30:
+			w.player.velocity = w.player.global_transform.basis.z * 3.0
+			await frames(1)
+		await shot("72_swim_backward")
+		for i in 30:
+			w.player.velocity = -w.player.global_transform.basis.z * 3.0
+			await frames(1)
+		await shot("73_swim_forward")
+		w.player.velocity = Vector3.ZERO
+		w.player.set_physics_process(true)
+		Dev.monsters = true
+		await _eel_shots(r6)
+		get_tree().quit()
+		return
+
 	if set_name == "shop":
 		# Phase 5: drone bringing a crate, the crate on the pad, gear in hand, headlamp in the dark.
 		Dev.fast_bell = false
@@ -246,7 +349,7 @@ func _ready() -> void:
 				"Kelp Forest":
 					fwd = Vector3(0.2, 0.25, 1)
 				"The Sunken Sloop":
-					var sl := Vector3(ReefSite.SLOOP.x, reef.height_at(ReefSite.SLOOP.x, ReefSite.SLOOP.y) + 1.0, ReefSite.SLOOP.y)
+					var sl := Vector3(reef.SLOOP.x, reef.height_at(reef.SLOOP.x, reef.SLOOP.y) + 1.0, reef.SLOOP.y)
 					zp = sl + Vector3(9, 4.5, 6)
 					fwd = (sl - zp + Vector3(0, 1.55, 0)).normalized()
 				"The Great Arch":
