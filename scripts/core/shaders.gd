@@ -586,16 +586,16 @@ void fragment() {
 static func screen_retro() -> ShaderMaterial:
 	return _mat("screen_retro", """
 shader_type canvas_item;
-uniform sampler2D screen_tex : hint_screen_texture, filter_linear_mipmap;
+uniform sampler2D screen_tex : hint_screen_texture, filter_nearest;
 uniform float v_res = 400.0;          // virtual vertical resolution
 uniform float levels = 9.0;           // colour steps per channel
-uniform float dither = 0.75;
+uniform float dither = 0.5;
 uniform float outline = 0.4;
 uniform float scanlines = 0.32;
-uniform float mask = 0.07;
-uniform float chroma = 1.2;           // in low-res pixels
+uniform float mask = 0.05;
+uniform float chroma = 0.5;           // in low-res pixels
 uniform float jitter = 0.35;
-uniform float grain = 0.035;
+uniform float grain = 0.02;
 uniform float curvature = 0.035;
 uniform float vignette = 0.38;
 uniform float glitch = 0.0;           // 0..1 extra tape damage (damage, low air)
@@ -609,8 +609,15 @@ float bayer4(vec2 p) {
 	return m[idx] / 16.0 - 0.5;
 }
 
-vec3 grab(vec2 uv, float lod) {
-	return textureLod(screen_tex, clamp(uv, vec2(0.001), vec2(0.999)), lod).rgb;
+// Point samples only (Godot's screen-texture mipmaps are Gaussian-blurred, which made the image soft).
+vec3 grab(vec2 uv) {
+	return texture(screen_tex, clamp(uv, vec2(0.001), vec2(0.999))).rgb;
+}
+
+// One low-res pixel = the average of 4 point samples inside it: crisp edges, less crawling.
+vec3 cell_col(vec2 q, vec2 px) {
+	vec2 o = 0.25 / px;
+	return (grab(q + vec2(-o.x, -o.y)) + grab(q + vec2(o.x, -o.y)) + grab(q + vec2(-o.x, o.y)) + grab(q + vec2(o.x, o.y))) * 0.25;
 }
 
 float luma(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }
@@ -632,19 +639,18 @@ void fragment() {
 	wob += (hash(vec2(row, t)) - 0.5) * 0.012 * band;
 	wob += (hash(vec2(row * 0.5, floor(t * 12.0))) - 0.5) * 0.02 * glitch * step(0.82, hash(vec2(floor(t * 6.0), floor(row / 9.0))));
 	uv.x += wob;
-	// Low-res grid (box-filtered by the mip level so it doesn't shimmer).
+	// Low-res grid: hard-edged pixels.
 	vec2 cell = floor(uv * px);
 	vec2 q = (cell + 0.5) / px;
-	float lod = max(log2(screen.y / v_res), 0.0);
 	vec2 d1 = vec2(1.0 / px.x, 0.0);
-	vec3 c = grab(q, lod);
-	float ca = chroma * (0.6 + length(cc) * 1.4);
-	c.r = grab(q + d1 * ca, lod).r;
-	c.b = grab(q - d1 * ca, lod).b;
+	vec3 c = cell_col(q, px);
+	// Colour fringe only towards the edges of the screen, a fraction of a pixel.
+	float ca = chroma * length(cc) * 2.0;
+	c.r = mix(c.r, grab(q + d1 * ca).r, 0.6);
+	c.b = mix(c.b, grab(q - d1 * ca).b, 0.6);
 	// Ink: darken strong luminance edges on the low-res grid.
-	float l = luma(c);
-	float lx = luma(grab(q + d1, lod)) - luma(grab(q - d1, lod));
-	float ly = luma(grab(q + vec2(0.0, 1.0 / px.y), lod)) - luma(grab(q - vec2(0.0, 1.0 / px.y), lod));
+	float lx = luma(grab(q + d1)) - luma(grab(q - d1));
+	float ly = luma(grab(q + vec2(0.0, 1.0 / px.y))) - luma(grab(q - vec2(0.0, 1.0 / px.y)));
 	float edge = smoothstep(0.08, 0.3, length(vec2(lx, ly)));
 	c *= 1.0 - edge * outline;
 	// Slight grade: a touch more contrast, a little less saturation.

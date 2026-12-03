@@ -509,6 +509,8 @@ func _filter_shots() -> void:
 	look(bz + Vector3(-3.0, 0.0, -6.0), bz + Vector3(0, 0.5, 0))
 	await frames(20)
 	await _filter_pair("95_deck")
+	if OS.get_environment("SHOT_DECK_ONLY") != "":
+		return
 	# Reef.
 	Dev.fast_bell = true
 	w.dev_teleport("bell")
