@@ -222,7 +222,7 @@ func _build_center() -> void:
 	_banner = VBoxContainer.new()
 	_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(_banner)
-	_anchor(_banner, 0.5, 0.3, 0, 0, Control.GROW_DIRECTION_BOTH, Control.GROW_DIRECTION_BOTH)
+	_anchor(_banner, 0.5, 0.4, 0, 0, Control.GROW_DIRECTION_BOTH, Control.GROW_DIRECTION_BOTH)
 	_banner_title = _label(_banner, "", 52, Color(1.0, 0.92, 0.6))
 	_banner_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_banner_sub = _label(_banner, "", 22, Color(0.9, 0.95, 1.0))

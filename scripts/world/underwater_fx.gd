@@ -153,8 +153,8 @@ func _process(delta: float) -> void:
 		env.background_mode = Environment.BG_SKY
 		env.fog_light_color = loc.air_fog_color
 		env.fog_light_energy = 1.0
-		env.fog_density = 0.0012
-		env.fog_sky_affect = 0.12
+		env.fog_density = 0.0006
+		env.fog_sky_affect = 0.05
 		env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 		env.ambient_light_energy = 1.0
 		world.sun.light_energy = loc.sun_energy

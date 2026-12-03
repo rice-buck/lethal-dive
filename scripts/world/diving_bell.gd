@@ -162,7 +162,7 @@ func _build_visual() -> void:
 				metal.sphere(0.022, _pxf(deg, Vector3(cos(a) * 0.27, 1.65 + sin(a) * 0.27, A + T + 0.07)), Color(0.7, 0.55, 0.22), 2, 4)
 	# Glowing porthole glass (warm interior light seen from outside).
 	for i in [1, 2, 6, 7]:
-		var deg2 := 45.0 * i
+		var deg2 := 45.0 * float(i)
 		var g := Geo.cyl(self, 0.24, 0.03, Vector3.ZERO, Color(1.0, 0.78, 0.45), false, Vector3.ZERO, -1.0, false, 1.8)
 		g.transform = _pxf(deg2, Vector3(0, 1.65, A + T + 0.01)) * Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3.ZERO)
 	# Floor (octagon), grating lines, roof plate, dome, lifting eye.

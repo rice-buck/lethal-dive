@@ -52,8 +52,9 @@ func _init() -> void:
 	dark_depth = 85.0
 	sun_energy = 1.35
 	sun_rotation = Vector3(-62, 30, 0)
-	sky_top = Color(0.2, 0.45, 0.85)
-	sky_horizon = Color(0.68, 0.84, 0.95)
+	sky_top = Color(0.14, 0.36, 0.75)
+	sky_horizon = Color(0.55, 0.72, 0.86)
+	air_fog_color = Color(0.5, 0.66, 0.8)
 	light_shafts = true
 
 
@@ -127,8 +128,18 @@ func height_at(x: float, z: float) -> float:
 	var h := _base_height(x, z) + _ridge(x, z)
 	for t in _tunnels:
 		var td: Dictionary = t
-		if absf(z - float(td["z"])) < 2.3 and x > float(td["x0"]) and x < float(td["x1"]):
-			h = minf(h, float(td["floor"]))
+		var dz := absf(z - float(td["z"]))
+		var x0 := float(td["x0"])
+		var x1 := float(td["x1"])
+		var fl := float(td["floor"])
+		if dz < 2.3 and x > x0 and x < x1:
+			h = minf(h, fl)
+		elif dz < 4.5:
+			# Sloped approach so both mouths are open and easy to swim into.
+			var out := maxf(x0 - x, x - x1)
+			if out >= 0.0 and out < 8.0:
+				var ramp := fl + out * 0.45 + maxf(dz - 2.3, 0.0) * 0.8
+				h = minf(h, ramp)
 	return h
 
 
@@ -183,7 +194,7 @@ func _build_terrain() -> void:
 	var mi := MeshInstance3D.new()
 	mi.name = "SeafloorMesh"
 	mi.mesh = mesh
-	mi.material_override = Shaders.reef(Color.WHITE, 1.0, 0.75, 0.0, 1.0, 0.22, 0.0, false)
+	mi.material_override = Shaders.reef(Color.WHITE, 1.0, 0.55, 0.0, 1.0, 0.2, 0.0, false)
 	add_child(mi)
 	var body := Geo.static_body(self, "Seafloor")
 	var shape := mesh.create_trimesh_shape()
@@ -192,7 +203,7 @@ func _build_terrain() -> void:
 
 
 func _floor_color(x: float, z: float, h: float, nrm: Vector3) -> Color:
-	var sand := Color(0.84, 0.77, 0.6)
+	var sand := Color(0.7, 0.64, 0.5)
 	var n := detail.get_noise_2d(x * 0.35, z * 0.35)
 	var g := _bump(x, z, GARDENS, 40.0)
 	var k := _bump(x, z, KELP, 36.0)
@@ -746,7 +757,7 @@ func zone_at(p: Vector3) -> String:
 		return "The Great Arch"
 	if p.x < CLIFF_X + 5.0:
 		return "The Drop-off"
-	if absf(p.x - _ridge_x(p.z)) < 15.0 and absf(p.z - 5.0) < 80.0:
+	if absf(p.x - _ridge_x(p.z)) < 17.0 and absf(p.z - 5.0) < 80.0:
 		return "The Spine"
 	if xz.distance_to(KELP) < 38.0:
 		return "Kelp Forest"
@@ -760,7 +771,7 @@ func dev_zones() -> Dictionary:
 	return {
 		"The Landing": Vector3(BELL_XZ.x, LANDING_Y + 2.0, BELL_XZ.y - 6.0),
 		"Coral Gardens": Vector3(GARDENS.x, height_at(GARDENS.x, GARDENS.y) + 4.0, GARDENS.y),
-		"The Spine (tunnel)": Vector3(float(t["x0"]) - 2.0, float(t["floor"]) + 1.2, float(t["z"])),
+		"The Spine (tunnel)": Vector3(float(t["x0"]) - 3.0, float(t["floor"]) + 2.4, float(t["z"])),
 		"Kelp Forest": Vector3(KELP.x, height_at(KELP.x, KELP.y) + 3.0, KELP.y),
 		"The Sunken Sloop": Vector3(SLOOP.x + 5.0, height_at(SLOOP.x + 5.0, SLOOP.y) + 3.0, SLOOP.y),
 		"The Drop-off": Vector3(CLIFF_X + 4.0, height_at(CLIFF_X + 4.0, 0.0) + 3.0, 0.0),

@@ -111,6 +111,7 @@ scripts/core/shaders.gd     all shaders (caustics, water, sway, god rays, underw
 scripts/core/sfx.gd         every sound effect, synthesized at startup
 scripts/ui/                 HUD, dev panel, menus
 docs/                       design decisions, roadmap, architecture notes
+tests/                      automated checks Claude runs before handing over a build (not part of the game)
 ```
 
 To tune numbers (oxygen, bell air, quota growth, swim speed, sink rate…), everything is in

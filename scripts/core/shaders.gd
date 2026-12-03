@@ -20,11 +20,11 @@ float caustic_layer(vec2 uv, float t) {
 	c = 1.17 - pow(c, 1.4);
 	return pow(abs(c), 8.0);
 }
-float caustics(vec3 wp, float scale) {
+float caustics(vec3 cw, float scale) {
 	float t = TIME * 0.55;
-	float c = caustic_layer(wp.xz * scale, t) + caustic_layer(wp.xz * scale * 1.37 + vec2(3.1, 1.7), t * 0.8);
-	float under = clamp(-wp.y * 0.5, 0.0, 1.0);
-	return min(c, 2.0) * under * exp(wp.y / 45.0);
+	float c = caustic_layer(cw.xz * scale, t) + caustic_layer(cw.xz * scale * 1.37 + vec2(3.1, 1.7), t * 0.8);
+	float under = clamp(-cw.y * 0.5, 0.0, 1.0);
+	return min(c, 2.0) * under * exp(cw.y / 45.0);
 }
 """
 
@@ -102,8 +102,8 @@ static func water() -> ShaderMaterial:
 	return _mat("water", """
 shader_type spatial;
 render_mode cull_disabled, depth_draw_always, specular_schlick_ggx;
-uniform vec3 deep_color : source_color = vec3(0.02, 0.17, 0.25);
-uniform vec3 shallow_color : source_color = vec3(0.05, 0.42, 0.5);
+uniform vec3 deep_color : source_color = vec3(0.01, 0.1, 0.18);
+uniform vec3 shallow_color : source_color = vec3(0.03, 0.3, 0.4);
 uniform vec3 under_color : source_color = vec3(0.5, 0.82, 0.88);
 uniform float wave_height = 0.25;
 varying vec3 wp;
@@ -133,10 +133,10 @@ void fragment() {
 		float fres = pow(1.0 - clamp(dot(nv, VIEW), 0.0, 1.0), 4.0);
 		float crest = smoothstep(0.18, 0.32, h);
 		vec3 col = mix(shallow_color, deep_color, 0.45);
-		col = mix(col, vec3(0.62, 0.8, 0.9), fres * 0.55);
-		col = mix(col, vec3(0.85, 0.95, 1.0), crest * 0.25);
+		col = mix(col, vec3(0.45, 0.62, 0.75), fres * 0.5);
+		col = mix(col, vec3(0.85, 0.95, 1.0), crest * 0.2);
 		ALBEDO = col;
-		ALPHA = mix(0.8, 0.97, fres);
+		ALPHA = mix(0.9, 0.98, fres);
 		ROUGHNESS = 0.04;
 		SPECULAR = 0.9;
 	} else {
