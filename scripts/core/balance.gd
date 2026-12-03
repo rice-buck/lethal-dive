@@ -26,7 +26,6 @@ const STAMINA_REFILL_SECONDS := 5.0
 const STAMINA_REFILL_DELAY := 1.0
 const STAMINA_EXHAUSTED_UNTIL := 0.3  # when emptied, can't sprint again until it's back to 30%
 const LOW_HEALTH := 25.0              # below this the screen edges turn red (no health bar)
-const RADAR_RANGE := 45.0             # scanner tablet range (m)
 const SURFACE_REFILL_RATE := 120.0   # tank-seconds per second while standing on the boat / pier
 const DROWN_DPS := 12.0              # health lost per second with an empty tank
 const WALK_SPEED := 4.5
@@ -73,27 +72,32 @@ const REEF_SCRAP_MAX := 16
 # --- Dive sites: [id, TERMINAL NAME, depth, danger, route cost, unlocked] ---
 const SITES := [
 	["reef", "CORAL REEF", "18-40 m", "sharks, eels", 0, true],
-	["wreck", "SHIPWRECK", "38 m", "the diver", 0, true],
+	["wreck", "SHIPWRECK", "52 m", "the divers", 0, true],
 	["depths", "THE DEPTHS", "deep", "???", 0, false],
 ]
 
 # --- Shipwreck (Phase 6) ---
-const WRECK_SCRAP_MIN := 15
-const WRECK_SCRAP_MAX := 20
-const DIVER_WANDER_SPEED := 1.4
-const DIVER_HUNT_SPEED := 3.0            # slower than you sprint (4.2+), faster than you swim tired
-const DIVER_SIGHT := 22.0                # sees you this far in a lit room / with clear water
-const DIVER_SIGHT_LAMP := 34.0           # ... or this far if your headlamp is on
+const WRECK_SCRAP_MIN := 28
+const WRECK_SCRAP_MAX := 36
+const WRECK_DIVERS := 3                  # one per third of the ship (each keeps to his own part)
+const DIVER_WANDER_SPEED := 1.3          # plodding walk in lead boots
+const DIVER_HUNT_SPEED := 3.5            # swims after you: a bit slower than you swim (4.0)
+const DIVER_CHARGE_SPEED := 4.2          # while reloading he charges in to club you
+const DIVER_SIGHT := 24.0                # sees you this far...
+const DIVER_SIGHT_LAMP := 36.0           # ... or this far if your headlamp is on
 const DIVER_FOV_DEG := 140.0
-const DIVER_HEAR := 9.0                  # hears you sprinting / knocking things within this
-const DIVER_AIM_TIME := 1.1              # telegraph: helmet lights go red, a click and a hiss
-const DIVER_RELOAD := 5.5                # slow reload: your window to run
-const DIVER_SPEAR_SPEED := 16.0
+const DIVER_HEAR := 12.0                 # hears you sprint-kicking within this
+const DIVER_HEAR_CLOSE := 5.0            # ... or just swimming, this close
+const DIVER_NOTICE_TIME := 0.7           # freezes and stares when he first spots you
+const DIVER_AIM_TIME := 0.95             # telegraph: helmet + eyes go red, a ratchet click
+const DIVER_LEAD := 0.7                  # how much he leads a moving target
+const DIVER_RELOAD := 4.5                # slow reload: your window to run (or he charges you)
+const DIVER_SPEAR_SPEED := 18.0
 const DIVER_SPEAR_DAMAGE := 35.0
-const DIVER_SHOOT_RANGE := 18.0
-const DIVER_SEARCH_TIME := 14.0          # how long he searches after losing you
-const DIVER_GRAB_RANGE := 1.4
-const DIVER_GRAB_DAMAGE := 20.0
+const DIVER_SHOOT_RANGE := 20.0
+const DIVER_SEARCH_TIME := 15.0          # how long he searches after losing you
+const DIVER_GRAB_RANGE := 1.8            # clubs you with the gun butt
+const DIVER_GRAB_DAMAGE := 25.0
 const DIVER_HITS_TO_BANISH := 3          # spear hits that make him dissolve for a while
 const DIVER_BANISH_TIME := 60.0
 const DIVER_SPAWN_DELAY := 20.0          # quiet for the first moments of a dive

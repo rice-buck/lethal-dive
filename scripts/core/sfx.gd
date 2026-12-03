@@ -7,7 +7,7 @@ const RATE := 22050
 const ALL := ["amb_surface", "amb_under", "breath", "heartbeat", "sting", "bite", "bell_clank", "lever",
 	"winch", "pickup", "drop", "stow", "scan", "sell", "flare_ignite", "flare_loop", "splash", "warn",
 	"death", "step", "creak", "drone", "eel_hiss", "radar_ping", "watch_beep", "eel_lunge", "key_click", "crt_on", "spear_fire", "spear_reload", "drone_buzz", "crate_open", "shark_hurt",
-	"diver_breath", "diver_aim", "diver_fire", "diver_banish", "metal_groan", "spear_hit_player"]
+	"diver_breath", "diver_aim", "diver_fire", "diver_banish", "metal_groan", "spear_hit_player", "boot_clank", "diver_spot", "diver_strike"]
 
 static var _cache: Dictionary = {}
 static var _lowpass_idx := -1
@@ -145,6 +145,12 @@ static func _generate(id: String) -> AudioStreamWAV:
 			return _wav(_metal_groan(rng), false)
 		"spear_hit_player":
 			return _wav(_spear_hit_player(rng), false)
+		"boot_clank":
+			return _wav(_boot_clank(rng), false)
+		"diver_spot":
+			return _wav(_diver_spot(rng), false)
+		"diver_strike":
+			return _wav(_diver_strike(rng), false)
 		"crate_open":
 			return _wav(_crate_open(rng), false)
 		"shark_hurt":
@@ -620,6 +626,48 @@ static func _spear_hit_player(rng: RandomNumberGenerator) -> PackedFloat32Array:
 		var w := rng.randf_range(-1.0, 1.0)
 		d[i] = (sin(TAU * 90.0 * t) * exp(-t * 18.0) + w * 0.4 * exp(-t * 30.0) + sin(TAU * 2300.0 * t) * 0.15 * exp(-t * 9.0))
 	return _normalize(d, 0.8)
+
+
+static func _boot_clank(rng: RandomNumberGenerator) -> PackedFloat32Array:
+	# A lead boot coming down on steel deck plating: dull thud + a short metallic ring.
+	var d := _buf(0.7)
+	var lp := 0.0
+	for i in d.size():
+		var t := float(i) / RATE
+		var w := rng.randf_range(-1.0, 1.0)
+		lp += (w - lp) * 0.08
+		var thud := sin(TAU * (70.0 - 30.0 * t) * t) * exp(-t * 14.0)
+		var ring := (sin(TAU * 410.0 * t) * 0.5 + sin(TAU * 663.0 * t) * 0.35 + sin(TAU * 1170.0 * t) * 0.15) * exp(-t * 9.0) * 0.35
+		d[i] = thud + ring + lp * 2.0 * exp(-t * 30.0)
+	return _normalize(d, 0.8)
+
+
+static func _diver_spot(rng: RandomNumberGenerator) -> PackedFloat32Array:
+	# He's seen you: a deep groan through the helmet rising under a metal-on-metal shriek.
+	var d := _buf(1.8)
+	var ph := 0.0
+	var ph2 := 0.0
+	var lp := 0.0
+	for i in d.size():
+		var t := float(i) / RATE
+		var w := rng.randf_range(-1.0, 1.0)
+		lp += (w - lp) * 0.25
+		ph += TAU * (55.0 + 25.0 * t) / RATE
+		ph2 += TAU * (1350.0 + 380.0 * sin(t * 7.0) + 220.0 * t) / RATE
+		var groan := (sin(ph) * 0.6 + sin(ph * 2.02) * 0.3 + sin(ph * 3.1) * 0.15) * minf(t * 6.0, 1.0) * exp(-t * 0.9)
+		var shriek := (sin(ph2) * 0.25 + lp * 0.15) * smoothstep(0.1, 0.4, t) * exp(-t * 1.6)
+		d[i] = groan + shriek
+	return _normalize(d, 0.85)
+
+
+static func _diver_strike(rng: RandomNumberGenerator) -> PackedFloat32Array:
+	# Wooden gun butt into you: a heavy blunt hit with a crack.
+	var d := _buf(0.5)
+	for i in d.size():
+		var t := float(i) / RATE
+		var w := rng.randf_range(-1.0, 1.0)
+		d[i] = sin(TAU * 85.0 * t) * exp(-t * 16.0) + w * 0.6 * exp(-t * 45.0) + sin(TAU * 900.0 * t) * 0.15 * exp(-t * 25.0)
+	return _normalize(d, 0.85)
 
 
 static func _spear_fire(rng: RandomNumberGenerator) -> PackedFloat32Array:

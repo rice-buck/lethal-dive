@@ -565,15 +565,56 @@ static func glint() -> ShaderMaterial:
 	return _mat("glint", """
 shader_type spatial;
 render_mode unshaded, blend_add, depth_draw_never, shadows_disabled, fog_disabled;
-uniform float strength = 0.3;
+uniform float strength = 0.85;
 varying float wy;
-void vertex() { wy = (MODEL_MATRIX * vec4(VERTEX, 1.0)).y; }
+varying vec3 wp;
+void vertex() {
+	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	wy = wp.y;
+}
 void fragment() {
-	float f = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 2.5);
-	float pulse = 0.55 + 0.45 * sin(TIME * 2.2 + wy * 3.0);
+	// Bright rim + a band of light that sweeps over the object every couple of seconds.
+	float f = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 2.0);
+	float pulse = 0.6 + 0.4 * sin(TIME * 2.2 + wy * 3.0);
+	float sweep = smoothstep(0.12, 0.0, abs(fract(TIME * 0.45 + (wp.x + wp.z) * 0.6 + wy) - 0.5) - 0.38);
 	float d = length(VERTEX);
-	float near = 1.0 - smoothstep(10.0, 26.0, d);
-	ALBEDO = vec3(0.6, 0.95, 1.0) * f * pulse * strength * step(wy, 0.0) * near;
+	float near = 1.0 - smoothstep(16.0, 38.0, d);
+	vec3 col = vec3(1.0, 0.92, 0.65) * (f * pulse + sweep * 0.55);
+	ALBEDO = col * strength * step(wy, 0.0) * near;
+}
+""")
+
+
+## Twinkling star on loose scrap: a camera-facing cross of light that flares every few seconds
+## (each piece on its own rhythm). Depth-tested, so it never shows through walls; fades with distance.
+static func scrap_sparkle() -> ShaderMaterial:
+	return _mat("scrap_sparkle", """
+shader_type spatial;
+render_mode unshaded, blend_add, depth_draw_never, shadows_disabled, fog_disabled, cull_disabled;
+varying float phase;
+varying float dist;
+varying float under;
+void vertex() {
+	vec3 origin = MODEL_MATRIX[3].xyz;
+	phase = fract(sin(dot(origin.xz, vec2(12.9898, 78.233))) * 43758.5453);
+	under = step(origin.y, 0.0);
+	// Billboard.
+	MODELVIEW_MATRIX = VIEW_MATRIX * mat4(INV_VIEW_MATRIX[0], INV_VIEW_MATRIX[1], INV_VIEW_MATRIX[2], MODEL_MATRIX[3]);
+	vec4 vp = MODELVIEW_MATRIX * vec4(VERTEX, 1.0);
+	dist = length(vp.xyz);
+	// Bigger the further away, so it still reads at range.
+	VERTEX *= 1.0 + dist * 0.05;
+}
+void fragment() {
+	vec2 p = UV * 2.0 - 1.0;
+	float t = fract(TIME * 0.5 + phase);
+	float flare = smoothstep(0.0, 0.06, t) * smoothstep(0.32, 0.06, t);
+	float glow = exp(-dot(p, p) * 9.0);
+	float rays = exp(-abs(p.x) * 26.0) * exp(-abs(p.y) * 2.4) + exp(-abs(p.y) * 26.0) * exp(-abs(p.x) * 2.4);
+	float idle = 0.4 + 0.15 * sin(TIME * 3.0 + phase * 20.0);
+	float a = glow * (idle + flare * 1.5) + rays * (0.12 + flare * 1.6);
+	float fade = 1.0 - smoothstep(24.0, 46.0, dist);
+	ALBEDO = vec3(1.0, 0.93, 0.7) * a * fade * under;
 }
 """)
 
@@ -591,12 +632,13 @@ uniform float v_res = 400.0;          // virtual vertical resolution
 uniform float levels = 9.0;           // colour steps per channel
 uniform float dither = 0.5;
 uniform float outline = 0.4;
-uniform float scanlines = 0.32;
+uniform float scanlines = 0.18;
+uniform float sharpen = 0.6;
 uniform float mask = 0.05;
 uniform float chroma = 0.5;           // in low-res pixels
-uniform float jitter = 0.35;
+uniform float jitter = 0.25;
 uniform float grain = 0.02;
-uniform float curvature = 0.035;
+uniform float curvature = 0.02;
 uniform float vignette = 0.38;
 uniform float glitch = 0.0;           // 0..1 extra tape damage (damage, low air)
 
@@ -632,10 +674,11 @@ void fragment() {
 	float row = floor(uv.y * px.y);
 	// VHS: every line wobbles a little; a tracking band drifts down the picture now and then.
 	float t = TIME;
-	float wob = (hash(vec2(row, floor(t * 24.0))) - 0.5) * 0.0016 * jitter;
-	wob += sin(row * 0.07 + t * 2.3) * 0.0006 * jitter;
-	float band_y = fract(t * 0.045);
-	float band = smoothstep(0.035, 0.0, abs(uv.y - band_y)) * (0.35 + glitch);
+	// Slow, smooth wobble only (per-frame random line noise read as blur), plus a tracking band that
+	// rolls through roughly every 20 s and is gone in a couple of seconds.
+	float wob = sin(row * 0.05 + t * 1.7) * 0.0005 * jitter;
+	float band_y = fract(t * 0.05) * 9.0 - 4.0;
+	float band = smoothstep(0.03, 0.0, abs(uv.y - band_y)) * (0.35 + glitch);
 	wob += (hash(vec2(row, t)) - 0.5) * 0.012 * band;
 	wob += (hash(vec2(row * 0.5, floor(t * 12.0))) - 0.5) * 0.02 * glitch * step(0.82, hash(vec2(floor(t * 6.0), floor(row / 9.0))));
 	uv.x += wob;
@@ -643,7 +686,10 @@ void fragment() {
 	vec2 cell = floor(uv * px);
 	vec2 q = (cell + 0.5) / px;
 	vec2 d1 = vec2(1.0 / px.x, 0.0);
-	vec3 c = cell_col(q, px);
+	vec3 c = grab(q);
+	// Sharpen against the 4 neighbouring low-res pixels (crisp, like a hard CRT).
+	vec3 nb = grab(q + d1) + grab(q - d1) + grab(q + vec2(0.0, 1.0 / px.y)) + grab(q - vec2(0.0, 1.0 / px.y));
+	c = max(c + (c - nb * 0.25) * sharpen, vec3(0.0));
 	// Colour fringe only towards the edges of the screen, a fraction of a pixel.
 	float ca = chroma * length(cc) * 2.0;
 	c.r = mix(c.r, grab(q + d1 * ca).r, 0.6);

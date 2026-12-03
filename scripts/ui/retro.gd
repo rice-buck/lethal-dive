@@ -1,6 +1,6 @@
 class_name Retro
 extends RefCounted
-## Shared look for every in-world screen (wrist watch, scanner tablet, ship + bell status screens,
+## Shared look for every in-world screen (wrist watch, ship + bell status screens,
 ## terminal): chunky monospace text, phosphor colours, scanlines. One place to restyle them all.
 
 const PHOSPHOR := Color(0.35, 1.0, 0.55)

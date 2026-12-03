@@ -1,23 +1,23 @@
 class_name WreckSite
 extends Location
-## Dive site 2: the wreck of the cargo steamer "Margaret Hale", 38 m down on a dark silt plain.
-## Medium danger, richer scrap. The ship has 15 rooms over four levels (see Wreck); most of the good
-## scrap is inside, in the dark. Something still walks her decks: the haunted diver (HauntedDiver),
-## who can never leave the ship. Outside there's a debris field: crates, barrels, a capsized
-## lifeboat, the fallen foremast and the anchor chain running out from the bow.
+## Dive site 2: a sunken ocean liner, 52 m down on a dark silt plain. A new ship every visit
+## (GameState.wreck_seed): new name, new compartments, new rooms, new ways in. The bell lands on the
+## seabed beside her starboard side, about 16 m from the hull, roughly amidships.
+## Three drowned divers haunt her, each in his own third of the ship. Outside: a debris field of
+## fallen funnels, lifeboats, deck chairs, crates, coal and suitcases.
 
-const FLOOR_Y := -38.0
+const FLOOR_Y := -52.0
 const BELL_XZ := Vector2(0.0, 12.9)
-const WRECK_POS := Vector3(0.0, FLOOR_Y - 0.7, -19.0)
-const WRECK_YAW := 0.09
-const SIZE := 200.0
-const CELL := 2.0
+const SIZE := 360.0
+const CELL := 3.0
+const HALF := 170.0
 
 var wreck: Wreck
-var diver: HauntedDiver
+var divers: Array = []
+var diver: HauntedDiver          # the first one (old callers / tests)
 var noise := FastNoiseLite.new()
 var _layout := RandomNumberGenerator.new()
-var _wreck_xf := Transform3D(Basis(Vector3.UP, WRECK_YAW), WRECK_POS)
+var _wreck_xf := Transform3D.IDENTITY
 var _placements: Dictionary = {}
 var _groan_t := 8.0
 var _ambient: AmbientLife
@@ -26,14 +26,14 @@ var _debris_body: StaticBody3D
 
 func _init() -> void:
 	location_id = "wreck"
-	display_name = "Wreck of the Margaret Hale"
-	subtitle = "38 m down. Something still walks her decks."
+	display_name = "The Liner"
+	subtitle = "52 m down. They never left her."
 	is_dive_site = true
 	scrap_pool = "wreck"
-	fog_density = 0.038
+	fog_density = 0.036
 	fog_color_shallow = Color(0.07, 0.27, 0.32)
-	fog_color_deep = Color(0.015, 0.06, 0.07)
-	dark_depth = 62.0
+	fog_color_deep = Color(0.012, 0.05, 0.06)
+	dark_depth = 70.0
 	sun_color = Color(0.85, 0.9, 0.95)
 	sun_energy = 0.95
 	sky_top = Color(0.33, 0.4, 0.5)
@@ -45,14 +45,22 @@ func _init() -> void:
 func build(w: World) -> void:
 	super.build(w)
 	name = "Shipwreck"
-	_layout.seed = 731
-	noise.seed = 731
-	noise.frequency = 0.018
+	var sd := GameState.wreck_seed
+	_layout.seed = sd
+	noise.seed = sd
+	noise.frequency = 0.014
 	noise.fractal_octaves = 3
+	# Lie her alongside the bell: starboard hull ~16 m off, somewhere along her length.
+	var yaw := _layout.randf_range(-0.06, 0.06)
+	var along := _layout.randf_range(-45.0, 45.0)
+	var basis := Basis(Vector3.UP, yaw)
+	var origin := Vector3(along, FLOOR_Y - 1.4, BELL_XZ.y - 16.0 - Wreck.HB)
+	_wreck_xf = Transform3D(basis, origin)
 	wreck = Wreck.new()
 	wreck.transform = _wreck_xf
 	add_child(wreck)
-	wreck.build(self, 731)
+	wreck.build(self, sd)
+	display_name = "Wreck of the %s" % _title(wreck.ship_name)
 	_build_terrain()
 	_debris_body = Geo.static_body(self, "DebrisCollision")
 	_build_debris_field()
@@ -60,6 +68,13 @@ func build(w: World) -> void:
 	_flush_placements()
 	_build_life()
 	_build_bounds()
+
+
+static func _title(s: String) -> String:
+	var out := ""
+	for wd in s.split(" "):
+		out += wd.substr(0, 1) + wd.substr(1).to_lower() + " "
+	return out.strip_edges()
 
 
 func get_bell_landing_y() -> float:
@@ -72,25 +87,22 @@ func dev_seafloor_point() -> Vector3:
 
 # ------------------------------------------------------------------ seabed
 
-## Silt plain with soft dunes; dug out under the hull (so it never pokes into the holds), heaped up
-## in banks along the sides, a long scar where the ship slid in, and a flat landing for the bell.
+## Silt plain with soft dunes; dug out under the hull, heaped in banks along her sides (except where
+## the hull is open), a long scar where she ploughed in bow first, and a flat landing for the bell.
 func height_at(x: float, z: float) -> float:
-	var h := FLOOR_Y + noise.get_noise_2d(x, z) * 1.6 + sin(x * 0.11 + z * 0.05) * 0.4
+	var h := FLOOR_Y + noise.get_noise_2d(x, z) * 1.8 + sin(x * 0.07 + z * 0.04) * 0.5
 	var lp := _wreck_xf.affine_inverse() * Vector3(x, 0, z)
-	var dx := maxf(maxf(-34.5 - lp.x, lp.x - 31.0), 0.0)
-	var dz := maxf(absf(lp.z) - 6.8, 0.0)
+	# Dug out a full terrain cell wider than the hull, so the mesh never rises into her sides.
+	var dx := maxf(maxf(Wreck.BOW_TIP - 4.0 - lp.x, lp.x - Wreck.STERN_TIP - 4.0), 0.0)
+	var dz := maxf(absf(lp.z) - (Wreck.HB + 4.0), 0.0)
 	var d := Vector2(dx, dz).length()
 	if d <= 0.0:
-		h = minf(h, FLOOR_Y - 1.6)
+		h = minf(h, FLOOR_Y - 2.2)
 	else:
-		var bank := 1.4
-		if lp.z > 0.0 and lp.x > -0.5 and lp.x < 9.0:
-			bank = 0.0   # silt washed out through the hull breach: the hole stays open
-		h += bank * exp(-d * 0.45) - 0.2   # silt banked against the hull
-	# Slide scar off the bow.
-	if lp.x < -34.0 and absf(lp.z) < 4.0:
-		h -= 0.9 * (1.0 - absf(lp.z) / 4.0) * exp((lp.x + 34.0) * 0.03)
-	var lw := 1.0 - smoothstep(8.0, 15.0, Vector2(x, z).distance_to(BELL_XZ))
+		h += 1.6 * exp(-d * 0.35) - 0.3
+	if lp.x < Wreck.BOW_TIP and absf(lp.z) < 6.0:
+		h -= 1.4 * (1.0 - absf(lp.z) / 6.0) * exp((lp.x - Wreck.BOW_TIP) * 0.02)
+	var lw := 1.0 - smoothstep(9.0, 15.0, Vector2(x, z).distance_to(BELL_XZ))
 	h = lerpf(h, FLOOR_Y + 0.3, lw)
 	return h
 
@@ -100,10 +112,11 @@ func _build_terrain() -> void:
 	var half := SIZE * 0.5
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var hs: Array = []
+	var hs := PackedFloat32Array()
+	hs.resize((n + 1) * (n + 1))
 	for iz in n + 1:
 		for ix in n + 1:
-			hs.append(height_at(-half + ix * CELL, -half + iz * CELL))
+			hs[iz * (n + 1) + ix] = height_at(-half + ix * CELL, -half + iz * CELL)
 	var stride := n + 1
 	for iz in n + 1:
 		for ix in n + 1:
@@ -117,7 +130,7 @@ func _build_terrain() -> void:
 			var nrm := Vector3(hl - hr, 2.0 * CELL, hd - hu).normalized()
 			var t := noise.get_noise_2d(x * 3.0, z * 3.0) * 0.5 + 0.5
 			var col := Color(0.34, 0.33, 0.27).lerp(Color(0.24, 0.25, 0.22), t)
-			if h < FLOOR_Y - 0.5:
+			if h < FLOOR_Y - 1.0:
 				col = col.darkened(0.3)
 			st.set_normal(nrm)
 			st.set_color(col)
@@ -146,11 +159,11 @@ func _build_bounds() -> void:
 	var b := Geo.static_body(self, "Bounds")
 	for s in [-1.0, 1.0]:
 		var wx := BoxShape3D.new()
-		wx.size = Vector3(2.0, 120.0, SIZE)
-		Geo.add_shape(b, wx, Vector3(float(s) * 92.0, -30.0, 0))
+		wx.size = Vector3(2.0, 140.0, SIZE)
+		Geo.add_shape(b, wx, Vector3(float(s) * HALF, -30.0, 0))
 		var wz := BoxShape3D.new()
-		wz.size = Vector3(SIZE, 120.0, 2.0)
-		Geo.add_shape(b, wz, Vector3(0, -30.0, float(s) * 92.0))
+		wz.size = Vector3(SIZE, 140.0, 2.0)
+		Geo.add_shape(b, wz, Vector3(0, -30.0, float(s) * HALF))
 
 
 # ------------------------------------------------------------------ debris field
@@ -163,74 +176,87 @@ func _debris_box(k: MeshKit, size: Vector3, xf: Transform3D, col: Color) -> void
 	cs.basis = xf.basis
 
 
+func _ground(lx: float, lz: float) -> Vector3:
+	var p := _wreck_xf * Vector3(lx, 0, lz)
+	p.y = height_at(p.x, p.z)
+	return p
+
+
+func _far_from_bell(p: Vector3, r: float) -> bool:
+	return Vector2(p.x, p.z).distance_to(BELL_XZ) > r
+
+
 func _build_debris_field() -> void:
 	var k := MeshKit.new()
 	var wood := Color(0.36, 0.28, 0.18)
-	# Crates and barrels spilled from the holds, mostly on the breach (starboard, +Z) side.
-	for i in 26:
-		var lx := _layout.randf_range(-28.0, 26.0)
-		var lz := _layout.randf_range(8.0, 22.0) * (1.0 if _layout.randf() < 0.75 else -1.0)
-		var p := _wreck_xf * Vector3(lx, 0, lz)
-		if Vector2(p.x, p.z).distance_to(BELL_XZ) < 10.0:
+	var buff := Color(0.72, 0.5, 0.22)
+	var white := Color(0.75, 0.73, 0.66)
+	var side := 1.0 if _layout.randf() < 0.6 else -1.0
+	# One or two funnels that tore off as she went down, lying on the silt.
+	for i in _layout.randi_range(1, 2):
+		var fx: float = wreck.funnel_x[_layout.randi() % wreck.funnel_x.size()] + _layout.randf_range(-8.0, 8.0)
+		var fz := side * _layout.randf_range(26.0, 36.0) * (1.0 if i == 0 else -1.0)
+		var c := _ground(fx, fz)
+		if not _far_from_bell(c, 16.0):
+			c = _ground(fx, -fz)
+		var yaw := _layout.randf_range(-0.6, 0.6)
+		var fb := Basis(Vector3.UP, yaw) * Basis(Vector3.FORWARD, PI * 0.5 + _layout.randf_range(-0.1, 0.1))
+		var len := _layout.randf_range(11.0, 15.0)
+		k.cylinder(3.4, 3.4, len, Transform3D(fb.scaled(Vector3(1.0, 1.0, 0.72)), c + Vector3(0, 2.0, 0)), buff, 18, false)
+		k.cylinder(3.42, 3.42, 2.6, Transform3D(fb.scaled(Vector3(1.0, 1.0, 0.72)), c + Vector3(0, 2.0, 0) + fb * Vector3(0, len * 0.5 - 1.3, 0)), Color(0.08, 0.08, 0.08), 18, false)
+		var cs := CapsuleShape3D.new()
+		cs.radius = 2.4
+		cs.height = len
+		var csn := Geo.add_shape(_debris_body, cs, c + Vector3(0, 2.0, 0))
+		csn.basis = fb
+	# Lifeboats, some capsized.
+	for i in 4:
+		var lb := _ground(_layout.randf_range(-80.0, 80.0), side * _layout.randf_range(22.0, 50.0) * (1.0 if _layout.randf() < 0.7 else -1.0))
+		if not _far_from_bell(lb, 12.0):
 			continue
-		var y := height_at(p.x, p.z)
-		if _layout.randf() < 0.6:
+		var up := _layout.randf() < 0.5
+		var lbb := Basis(Vector3.UP, _layout.randf() * TAU) * Basis(Vector3.FORWARD, PI * 0.5) * (Basis(Vector3.RIGHT, PI) if up else Basis())
+		k.lathe([Vector2(0.0, -0.1), Vector2(0.9, 0.1), Vector2(1.1, 0.7), Vector2(1.12, 0.9)], 14, Transform3D(lbb.scaled(Vector3(1.0, 3.0, 1.0)), lb + Vector3(0, 0.9, 0)), white)
+		var bs := BoxShape3D.new()
+		bs.size = Vector3(2.2, 1.0, 2.2)
+		Geo.add_shape(_debris_body, bs, lb + Vector3(0, 0.5, 0))
+	# Spilled cargo, deck chairs, coal heaps, suitcases and the shoes of the people who never left.
+	for i in 70:
+		var lx := _layout.randf_range(Wreck.X0 - 10.0, Wreck.X1 + 10.0)
+		var lz := side * _layout.randf_range(16.0, 46.0) * (1.0 if _layout.randf() < 0.75 else -1.0)
+		var p := _ground(lx, lz)
+		if not _far_from_bell(p, 10.0):
+			continue
+		var roll := _layout.randf()
+		if roll < 0.3:
 			var sz := Vector3(_layout.randf_range(0.9, 1.8), _layout.randf_range(0.7, 1.3), _layout.randf_range(0.9, 1.6))
-			_debris_box(k, sz, Transform3D(Basis(Vector3.UP, _layout.randf() * TAU) * Basis(Vector3.RIGHT, _layout.randf_range(-0.3, 0.3)), Vector3(p.x, y + sz.y * 0.35, p.z)), wood.lerp(Color(0.25, 0.22, 0.17), _layout.randf()))
+			_debris_box(k, sz, Transform3D(Basis(Vector3.UP, _layout.randf() * TAU) * Basis(Vector3.RIGHT, _layout.randf_range(-0.3, 0.3)), p + Vector3(0, sz.y * 0.35, 0)), wood.lerp(Color(0.25, 0.22, 0.17), _layout.randf()))
+		elif roll < 0.45:
+			var cb := Basis(Vector3.UP, _layout.randf() * TAU) * Basis(Vector3.FORWARD, _layout.randf_range(-1.4, 1.4))
+			k.box(Vector3(0.55, 0.05, 1.5), Transform3D(cb, p + Vector3(0, 0.3, 0)), wood)
+			k.box(Vector3(0.55, 0.6, 0.05), Transform3D(cb * Basis(Vector3.RIGHT, -0.4), p + cb * Vector3(0, 0.5, 0.7)), wood)
+		elif roll < 0.6:
+			k.sphere(_layout.randf_range(0.6, 1.4), Transform3D(Basis().scaled(Vector3(1.0, 0.35, 1.0)), p), Color(0.06, 0.06, 0.06), 4, 7)
+		elif roll < 0.78:
+			k.box(Vector3(0.7, 0.4, 0.45), Transform3D(Basis(Vector3.UP, _layout.randf() * TAU), p + Vector3(0, 0.2, 0)), Color(0.35, 0.22, 0.12).lerp(Color(0.2, 0.15, 0.1), _layout.randf()))
 		else:
-			k.cylinder(0.32, 0.32, 0.9, Transform3D(Basis(Vector3.UP, _layout.randf() * TAU) * Basis(Vector3.RIGHT, PI * 0.5), Vector3(p.x, y + 0.25, p.z)), Color(0.45, 0.2, 0.1), 12)
-	# A shipping container half buried, tipped on its side.
-	var cp := _wreck_xf * Vector3(8.0, 0, 18.0)
-	_debris_box(k, Vector3(6.0, 2.5, 2.4), Transform3D(Basis(Vector3.UP, 0.7) * Basis(Vector3.FORWARD, 0.35), Vector3(cp.x, height_at(cp.x, cp.z) + 0.8, cp.z)), Color(0.15, 0.32, 0.4))
-	# Capsized lifeboat.
-	var lb := _wreck_xf * Vector3(-10.0, 0, -16.0)
-	var ly := height_at(lb.x, lb.z)
-	k.lathe([Vector2(0.0, 0.0), Vector2(0.9, 0.15), Vector2(1.1, 0.7), Vector2(1.1, 0.9)], 14,
-		Transform3D(Basis(Vector3.RIGHT, PI) * Basis(Vector3.FORWARD, PI * 0.5).scaled(Vector3(1.0, 2.6, 1.0)), Vector3(lb.x, ly + 1.0, lb.z)), Color(0.85, 0.82, 0.75))
-	var lbs := BoxShape3D.new()
-	lbs.size = Vector3(5.0, 1.0, 2.0)
-	Geo.add_shape(_debris_body, lbs, Vector3(lb.x, ly + 0.5, lb.z))
-	# The fallen foremast with its crow's nest, lying across the seabed.
-	var m0 := _wreck_xf * Vector3(-14.0, 0, -9.0)
-	var m1 := _wreck_xf * Vector3(-24.0, 0, -24.0)
-	var a0 := Vector3(m0.x, height_at(m0.x, m0.z) + 0.4, m0.z)
-	var a1 := Vector3(m1.x, height_at(m1.x, m1.z) + 0.4, m1.z)
-	k.rod(a0, a1, 0.3, 0.22, Color(0.14, 0.14, 0.15), 10)
-	var nest := a0.lerp(a1, 0.85)
-	k.cylinder(0.9, 0.9, 1.0, Transform3D(MeshKit.basis_y((a1 - a0).normalized()), nest), Color(0.16, 0.16, 0.17), 12)
-	var ms := CapsuleShape3D.new()
-	ms.radius = 0.3
-	ms.height = a0.distance_to(a1)
-	var mcs := Geo.add_shape(_debris_body, ms, (a0 + a1) * 0.5)
-	mcs.basis = MeshKit.basis_y((a1 - a0).normalized())
-	# Anchor and its chain running out of the bow.
-	var hawse := _wreck_xf * Vector3(-30.5, 7.5, 2.0)
-	var anc := _wreck_xf * Vector3(-46.0, 0, 9.0)
-	var anc_p := Vector3(anc.x, height_at(anc.x, anc.z) + 0.3, anc.z)
-	var links := 70
-	for i in links:
-		var t := float(i) / float(links - 1)
-		var p := hawse.lerp(anc_p, t)
-		p.y = lerpf(hawse.y, anc_p.y, minf(t * 1.6, 1.0)) - sin(t * PI) * 1.0
-		p.y = maxf(p.y, height_at(p.x, p.z) + 0.08)
-		var b := Basis(Vector3.UP, float(i) * 0.3) * Basis(Vector3.RIGHT, PI * 0.5 * float(i % 2))
-		k.torus(0.16, 0.045, Transform3D(b, p), Color(0.3, 0.2, 0.13), 8, 4)
-	k.rod(anc_p, anc_p + Vector3(0, 2.2, 0), 0.1, 0.1, Color(0.25, 0.22, 0.2), 8)
-	k.torus(0.9, 0.12, Transform3D(Basis(Vector3.FORWARD, PI * 0.5) * Basis(Vector3.RIGHT, PI * 0.5), anc_p + Vector3(0, 0.6, 0)), Color(0.25, 0.22, 0.2), 16, 6)
-	# Rocks.
-	for i in 40:
-		var rx := _layout.randf_range(-85.0, 85.0)
-		var rz := _layout.randf_range(-85.0, 85.0)
+			for s in 2:
+				var sp := p + Vector3(s * 0.22, 0.06, _layout.randf_range(-0.05, 0.05))
+				k.box(Vector3(0.1, 0.1, 0.28), Transform3D(Basis(Vector3.UP, _layout.randf_range(-0.3, 0.3)), sp), Color(0.12, 0.09, 0.06))
+	# Rocks out on the plain.
+	for i in 60:
+		var rx := _layout.randf_range(-HALF + 10.0, HALF - 10.0)
+		var rz := _layout.randf_range(-HALF + 10.0, HALF - 10.0)
 		var lp := _wreck_xf.affine_inverse() * Vector3(rx, 0, rz)
-		if absf(lp.z) < 10.0 and lp.x > -38.0 and lp.x < 34.0:
+		if absf(lp.z) < Wreck.HB + 8.0 and lp.x > Wreck.BOW_TIP - 6.0 and lp.x < Wreck.STERN_TIP + 6.0:
 			continue
-		if Vector2(rx, rz).distance_to(BELL_XZ) < 12.0:
+		if Vector2(rx, rz).distance_to(BELL_XZ) < 14.0:
 			continue
-		var s := _layout.randf_range(0.8, 2.8)
-		k.sphere(1.0, Transform3D(Basis(Vector3.UP, _layout.randf() * TAU).scaled(Vector3(s, s * 0.55, s * 0.8)), Vector3(rx, height_at(rx, rz) + s * 0.1, rz)), Color(0.28, 0.27, 0.25), 5, 8)
+		var s2 := _layout.randf_range(0.8, 3.0)
+		k.sphere(1.0, Transform3D(Basis(Vector3.UP, _layout.randf() * TAU).scaled(Vector3(s2, s2 * 0.55, s2 * 0.8)), Vector3(rx, height_at(rx, rz) + s2 * 0.1, rz)), Color(0.28, 0.27, 0.25), 5, 8)
 		var rs := SphereShape3D.new()
-		rs.radius = s * 0.6
-		Geo.add_shape(_debris_body, rs, Vector3(rx, height_at(rx, rz) + s * 0.05, rz))
+		rs.radius = s2 * 0.6
+		Geo.add_shape(_debris_body, rs, Vector3(rx, height_at(rx, rz) + s2 * 0.05, rz))
 	var mi := MeshInstance3D.new()
 	mi.name = "Debris"
 	mi.mesh = k.commit()
@@ -238,7 +264,7 @@ func _build_debris_field() -> void:
 	add_child(mi)
 
 
-# ------------------------------------------------------------------ life (sparse, colder)
+# ------------------------------------------------------------------ life (sparse, cold)
 
 func _place(type: String, variant: int, xf: Transform3D, color: Color) -> void:
 	var key := "%s:%d" % [type, variant]
@@ -248,47 +274,60 @@ func _place(type: String, variant: int, xf: Transform3D, color: Color) -> void:
 
 
 func _scatter_life() -> void:
-	# Seabed: sea whips, pale anemones, sponges and dead coral. Much sparser than the reef.
-	for i in 900:
-		var x := _layout.randf_range(-88.0, 88.0)
-		var z := _layout.randf_range(-88.0, 88.0)
+	for i in 1400:
+		var x := _layout.randf_range(-HALF + 5.0, HALF - 5.0)
+		var z := _layout.randf_range(-HALF + 5.0, HALF - 5.0)
 		if Vector2(x, z).distance_to(BELL_XZ) < 7.0:
 			continue
 		var lp := _wreck_xf.affine_inverse() * Vector3(x, 0, z)
-		if absf(lp.z) < 7.0 and lp.x > -35.0 and lp.x < 31.0:
+		if absf(lp.z) < Wreck.HB + 1.0 and lp.x > Wreck.BOW_TIP - 2.0 and lp.x < Wreck.STERN_TIP + 2.0:
 			continue
-		if lp.z > 6.0 and lp.z < 15.0 and lp.x > -1.0 and lp.x < 10.0:
-			continue   # keep the way into the hull breach clear
-		var h := height_at(x, z)
 		var roll := _layout.randf()
 		var kind := "fan" if roll < 0.3 else ("anemone" if roll < 0.5 else ("sponge" if roll < 0.65 else ("staghorn" if roll < 0.8 else "grass")))
 		var col := Color(0.6, 0.55, 0.5).lerp(Color(0.55, 0.3, 0.35), _layout.randf()) if kind != "grass" else Color(0.3, 0.35, 0.25)
 		if kind == "staghorn":
-			col = Color(0.7, 0.68, 0.62)   # dead, bleached
+			col = Color(0.7, 0.68, 0.62)
 		var s := _layout.randf_range(0.6, 1.3)
-		_place(kind, _layout.randi() % 2, Transform3D(Basis(Vector3.UP, _layout.randf() * TAU).scaled(Vector3.ONE * s), Vector3(x, h - 0.05, z)), col)
-	# Growth on the hull: anemones, fans and sponges stuck to the deck and the upper hull.
-	for i in 380:
-		var lx := _layout.randf_range(-26.0, 24.0)
-		var lz := _layout.randf_range(-6.3, 6.3)
-		var on_deck := _layout.randf() < 0.6
-		var lpt := Vector3(lx, Wreck.DECK_Y + 0.05, lz)
+		_place(kind, _layout.randi() % 2, Transform3D(Basis(Vector3.UP, _layout.randf() * TAU).scaled(Vector3.ONE * s), Vector3(x, height_at(x, z) - 0.05, z)), col)
+	# Growth on the open decks and the hull (kept clear of the openings).
+	for i in 900:
+		var lx := _layout.randf_range(Wreck.X0 + 2.0, Wreck.X1 - 2.0)
+		var lz := _layout.randf_range(-Wreck.HB + 0.3, Wreck.HB - 0.3)
+		var on_deck := _layout.randf() < 0.55
+		var lpt: Vector3
+		var b := Basis(Vector3.UP, _layout.randf() * TAU)
 		if on_deck:
-			if (lx > -15.0 and lx < -9.0 and absf(lz) < 3.0) or (lx > -0.5 and lx < 5.5 and absf(lz) < 3.0) or lx > 10.0:
+			lpt = Vector3(lx, wreck._deck_top_at(lx, lz) + 0.02, lz)
+			if wreck.room_at_local(lpt + Vector3(0, -0.3, 0)) != -1 and _near_opening(lpt + Vector3(0, -0.3, 0)):
 				continue
 		else:
-			lpt = Vector3(lx, _layout.randf_range(1.0, 7.5), signf(lz) * (Wreck.HALF_BEAM + 0.05))
-			if lz > 0.0 and lx > 1.4 and lx < 7.4 and lpt.y < 5.8:
-				continue   # not floating in the hull breach
-			if lpt.y > 5.0 and lpt.y < 6.7:
-				continue   # nor over the portholes
+			lpt = Vector3(lx, _layout.randf_range(1.0, 15.0), signf(lz) * (Wreck.HB + 0.06))
+			if _near_opening(lpt - Vector3(0, 0, signf(lz) * 0.2)):
+				continue
+			b = Basis(Vector3.RIGHT, signf(lz) * PI * 0.5) * b
 		var gp := _wreck_xf * lpt
 		var kind2 := ["anemone", "fan", "sponge", "soft"][_layout.randi() % 4] as String
-		var b := Basis(Vector3.UP, _layout.randf() * TAU)
-		if not on_deck:
-			b = Basis(Vector3.RIGHT, signf(lz) * PI * 0.5) * b
-			b = Basis(Vector3.UP, WRECK_YAW) * b
+		b = _wreck_xf.basis * b
 		_place(kind2, _layout.randi() % 2, Transform3D(b.scaled(Vector3.ONE * _layout.randf_range(0.5, 1.0)), gp), Color(0.75, 0.55, 0.5).lerp(Color(0.5, 0.6, 0.55), _layout.randf()))
+
+
+## Is this local point within ~1.5 m of an opening of the room it's in?
+func _near_opening(lp: Vector3) -> bool:
+	var ri := wreck.room_at_local(lp)
+	if ri == -1:
+		ri = wreck.room_at_local(lp - Vector3(0, 0, signf(lp.z) * 0.4))
+	if ri == -1:
+		return false
+	for pidx in wreck.room_portals[ri]:
+		var p: Dictionary = wreck.portals[pidx]
+		if int(p["b"]) != -1:
+			continue
+		var axis: int = p["axis"]
+		var uv := Wreck._uv_axes(axis)
+		var r := Rect2(p["min"], p["max"] - p["min"]).grow(1.5)
+		if r.has_point(Vector2(lp[uv[0]], lp[uv[1]])):
+			return true
+	return false
 
 
 func _flush_placements() -> void:
@@ -317,72 +356,77 @@ func _build_life() -> void:
 	_ambient = AmbientLife.new()
 	_ambient.name = "AmbientLife"
 	add_child(_ambient)
-	for i in 10:
-		var jp := Vector3(_layout.randf_range(-50.0, 50.0), _layout.randf_range(-30.0, -12.0), _layout.randf_range(-50.0, 40.0))
+	for i in 14:
+		var jp := Vector3(_layout.randf_range(-90.0, 90.0), _layout.randf_range(-40.0, -14.0), _layout.randf_range(-60.0, 50.0))
 		_ambient.add_jelly(jp, Color(0.5, 0.9, 1.0) if i % 2 == 0 else Color(0.9, 0.6, 1.0), _layout.randf() * TAU)
-	for i in 6:
-		var cx := _layout.randf_range(-30.0, 30.0)
-		var cz := _layout.randf_range(-10.0, 25.0)
+	for i in 8:
+		var cx := _layout.randf_range(-40.0, 40.0)
+		var cz := _layout.randf_range(4.0, 25.0)
 		_ambient.add_crab(Vector3(cx, height_at(cx, cz), cz), self)
-	# A few drab schools around the wreck and a group of residents hanging off the superstructure.
-	for i in 5:
+	for i in 7:
 		var fs := FishSchool.new()
-		fs.path_radius = Vector2(_layout.randf_range(10.0, 22.0), _layout.randf_range(8.0, 14.0))
-		fs.path_speed = _layout.randf_range(0.05, 0.1) * (1.0 if i % 2 == 0 else -1.0)
+		fs.path_radius = Vector2(_layout.randf_range(14.0, 30.0), _layout.randf_range(8.0, 16.0))
+		fs.path_speed = _layout.randf_range(0.04, 0.09) * (1.0 if i % 2 == 0 else -1.0)
 		fs.colors = [Color(0.6, 0.62, 0.65), Color(0.45, 0.5, 0.55)] if i % 2 == 0 else [Color(0.75, 0.6, 0.3)]
 		fs.fish_scale = _layout.randf_range(0.8, 1.2)
 		add_child(fs)
-		var c := _wreck_xf * Vector3(_layout.randf_range(-25.0, 25.0), 0, _layout.randf_range(-12.0, 12.0))
-		fs.setup(world, _layout.randi_range(18, 30), Vector3(c.x, FLOOR_Y + _layout.randf_range(9.0, 16.0), c.z), 300 + i)
-	var res := FishSchool.new()
-	res.resident = true
-	res.resident_radius = 1.2
-	res.colors = [Color(0.5, 0.45, 0.4), Color(0.7, 0.55, 0.25)]
-	res.variant = 1
-	res.fish_scale = 1.6
-	add_child(res)
-	res.setup(world, 8, Vector3.ZERO, 399)
-	var homes: Array = []
-	for i in 8:
-		homes.append(_wreck_xf * Vector3(_layout.randf_range(11.0, 24.0), _layout.randf_range(9.0, 15.0), _layout.randf_range(-8.0, 8.0)))
-	res.set_homes(homes)
+		var c := _wreck_xf * Vector3(_layout.randf_range(-90.0, 90.0), 0, _layout.randf_range(-20.0, 20.0))
+		fs.setup(world, _layout.randi_range(18, 30), Vector3(c.x, FLOOR_Y + _layout.randf_range(26.0, 34.0), c.z), 300 + i)
 
 
 # ------------------------------------------------------------------ dive loop
 
 func start_dive() -> void:
-	# The diver is somewhere deep inside, far from the way you'll come in.
-	diver = HauntedDiver.new()
-	creatures_root.add_child(diver)
-	diver.setup(world, self, wreck)
+	divers.clear()
+	var n := Balance.WRECK_DIVERS
+	var span := Wreck.X1 - Wreck.X0
+	for i in n:
+		var d := HauntedDiver.new()
+		creatures_root.add_child(d)
+		var terr := Vector2(Wreck.X0 + span * float(i) / float(n) - 4.0, Wreck.X0 + span * float(i + 1) / float(n) + 4.0)
+		d.setup(world, self, wreck, terr, i)
+		divers.append(d)
+	diver = divers[0] if not divers.is_empty() else null
 	_groan_t = 6.0
 
 
 func end_dive() -> void:
 	super.end_dive()
+	divers.clear()
 	diver = null
 
 
 func _process(delta: float) -> void:
-	# The ship groans and ticks: metal settling, somewhere inside.
 	_groan_t -= delta
 	if _groan_t <= 0.0 and world != null and world.player != null and world.player.head_under:
-		_groan_t = _layout.randf_range(9.0, 20.0)
+		_groan_t = _layout.randf_range(8.0, 18.0)
 		var ri := _layout.randi() % wreck.rooms.size()
 		var c := wreck.to_global((wreck.rooms[ri]["box"] as AABB).get_center())
+		if c.distance_to(world.player.global_position) > 70.0:
+			c = world.player.global_position + Vector3(_layout.randf_range(-25, 25), _layout.randf_range(-5, 5), _layout.randf_range(-25, 25))
 		if _layout.randf() < 0.5:
-			Sfx.play_at("metal_groan", self, c, 3.0, _layout.randf_range(0.7, 1.1), 60.0)
+			Sfx.play_at("metal_groan", self, c, 3.0, _layout.randf_range(0.7, 1.1), 70.0)
 		else:
-			Sfx.play_at("creak", self, c, 2.0, _layout.randf_range(0.35, 0.6))
+			Sfx.play_at("creak", self, c, 2.0, _layout.randf_range(0.35, 0.6), 50.0)
 
 
+## Scrap: ~85% inside, weighted to the deep and the grand rooms; the rest in the debris field.
 func reroll_scrap() -> void:
 	clear_items()
 	rng.seed = GameState.rng.randi()
 	var count := rng.randi_range(Balance.WRECK_SCRAP_MIN, Balance.WRECK_SCRAP_MAX)
-	# Deeper inside = better odds (each room gets a weight).
-	var weights := {"Chain Locker": 2, "Cargo Hold 1": 4, "Cargo Hold 2": 4, "Engine Room": 5, "Crew Corridor": 1,
-		"Crew Cabins": 4, "Galley": 2, "Mess Hall": 3, "Captain's Cabin": 5, "Radio Room": 3, "Stairwell": 1, "The Bridge": 4}
+	var kind_w := {"cabin": 3, "suite": 6, "store": 4, "mail": 5, "cargo": 8, "boiler": 4, "engine": 6, "forepeak": 4, "aft": 4,
+		"dining": 6, "lounge": 6, "library": 5, "atrium": 8, "bridge": 6, "wireless": 5, "officers": 4, "gym": 3, "galley": 3,
+		"hospital": 3, "pool": 4, "cafe": 4, "suite_hall": 6, "corridor": 1, "stair": 1, "trunk": 2, "foyer": 2, "bath": 2,
+		"bath_hall": 3, "court": 2, "shop": 3}
+	var weights: Array = []
+	var total := 0
+	for r in wreck.rooms:
+		var wgt := int(kind_w.get(r["kind"], 2))
+		if int(r["deck"]) <= 2:
+			wgt += 2   # deeper = better
+		weights.append(wgt)
+		total += wgt
 	var space := get_world_3d().direct_space_state
 	var probe := SphereShape3D.new()
 	probe.radius = 0.35
@@ -391,20 +435,17 @@ func reroll_scrap() -> void:
 	q.collision_mask = Layers.WORLD
 	for i in count:
 		var pos := Vector3.ZERO
-		if rng.randf() < 0.82:
-			var total := 0
-			for r in wreck.rooms:
-				total += int(weights.get(r["name"], 1))
+		if rng.randf() < 0.85:
 			var pick := rng.randi() % total
 			var ri := 0
-			for j in wreck.rooms.size():
-				pick -= int(weights.get(wreck.rooms[j]["name"], 1))
+			for j in weights.size():
+				pick -= int(weights[j])
 				if pick < 0:
 					ri = j
 					break
 			var b: AABB = wreck.rooms[ri]["box"]
-			for attempt in 40:
-				var lp := Vector3(rng.randf_range(b.position.x + 0.7, b.end.x - 0.7), b.position.y + 0.6, rng.randf_range(b.position.z + 0.7, b.end.z - 0.7))
+			for attempt in 30:
+				var lp := Vector3(rng.randf_range(b.position.x + 0.7, b.end.x - 0.7), b.position.y + 0.65, rng.randf_range(b.position.z + 0.7, b.end.z - 0.7))
 				var gp := wreck.to_global(lp)
 				q.transform = Transform3D(Basis(), gp)
 				if space.intersect_shape(q, 1).is_empty():
@@ -412,7 +453,7 @@ func reroll_scrap() -> void:
 					break
 		if pos == Vector3.ZERO:
 			for attempt in 30:
-				var lpo := Vector3(rng.randf_range(-30.0, 28.0), 0, rng.randf_range(8.0, 24.0) * (1.0 if rng.randf() < 0.6 else -1.0))
+				var lpo := Vector3(rng.randf_range(Wreck.X0, Wreck.X1), 0, rng.randf_range(16.0, 32.0) * (1.0 if rng.randf() < 0.7 else -1.0))
 				var gpo := _wreck_xf * lpo
 				if Vector2(gpo.x, gpo.z).distance_to(BELL_XZ) > 10.0:
 					pos = Vector3(gpo.x, height_at(gpo.x, gpo.z) + 0.8, gpo.z)
@@ -430,10 +471,24 @@ func reroll_scrap() -> void:
 func zone_at(p: Vector3) -> String:
 	var ri := wreck.room_at(p)
 	if ri != -1:
-		return str(wreck.rooms[ri]["name"])
+		return wreck.zone_of(ri)
 	var lp := wreck.to_local(p)
-	if lp.x > -33.0 and lp.x < 30.0 and absf(lp.z) < 7.5 and lp.y > Wreck.DECK_Y - 0.5 and lp.y < 20.0:
-		return "Main Deck"
+	if absf(lp.z) < Wreck.HB + 1.0 and lp.x > Wreck.BOW_TIP and lp.x < Wreck.STERN_TIP:
+		if lp.y > Wreck.S1_TOP - 0.5 and lp.x > wreck.deckhouse.x and lp.x < wreck.deckhouse.y and absf(lp.z) < Wreck.S1_HB + 0.5:
+			return "Boat Deck"
+		if lp.y > Wreck.MAIN_DECK - 0.5:
+			if lp.x > wreck.deckhouse.x and lp.x < wreck.deckhouse.y:
+				return "Promenade"
+			if lp.x < Wreck.X0 + 25.0:
+				return "Forecastle"
+			if lp.x > Wreck.X1 - 25.0:
+				return "Poop Deck"
+			return "Well Deck"
+		if lp.x < Wreck.X0:
+			return "The Bow"
+		if lp.x > Wreck.X1:
+			return "The Stern"
+		return "The Hull"
 	if Vector2(p.x, p.z).distance_to(BELL_XZ) < 14.0:
 		return "The Landing"
 	return "The Debris Field"
@@ -442,17 +497,25 @@ func zone_at(p: Vector3) -> String:
 func dev_zones() -> Dictionary:
 	var z := {
 		"The Landing": Vector3(BELL_XZ.x, FLOOR_Y + 2.0, BELL_XZ.y - 6.0),
-		"The Debris Field": _wreck_xf * Vector3(2.0, 2.5, 14.0),
-		"Main Deck": _wreck_xf * Vector3(-7.0, Wreck.DECK_Y + 1.5, 0.0),
-		"Hull breach (outside)": _wreck_xf * Vector3(4.5, 2.5, 9.5),
+		"Boat Deck": _wreck_xf * Vector3((wreck.deckhouse.x + wreck.deckhouse.y) * 0.5, Wreck.S1_TOP + 1.5, Wreck.S1_HB - 1.5),
+		"Promenade": _wreck_xf * Vector3((wreck.deckhouse.x + wreck.deckhouse.y) * 0.5, Wreck.MAIN_DECK + 1.2, Wreck.HB - 1.4),
+		"Forecastle": _wreck_xf * Vector3(Wreck.X0 + 8.0, Wreck.MAIN_DECK + 2.0, 0.0),
 	}
-	z["The Debris Field"].y = height_at(z["The Debris Field"].x, z["The Debris Field"].z) + 2.0
-	z["Hull breach (outside)"].y = FLOOR_Y + 1.5
+	for i in wreck.entrances.size():
+		z["Way in %d" % (i + 1)] = _wreck_xf * (wreck.entrances[i] as Vector3)
+	var seen := {}
 	for r in wreck.rooms:
-		var nm: String = r["name"]
-		if not z.has(nm):
-			var b: AABB = r["box"]
-			z[nm] = wreck.to_global(Vector3(b.get_center().x, b.position.y + 0.3, b.get_center().z))
-	if diver != null and is_instance_valid(diver):
-		z["Near the diver"] = diver.global_position + Vector3(0, 0, 0)
+		var nm: String = r["zone"]
+		if seen.has(nm) or seen.size() >= 26:
+			continue
+		seen[nm] = true
+		var b: AABB = r["box"]
+		var lp := Vector3(b.get_center().x, b.position.y + 0.4, b.get_center().z)
+		var ri := wreck.rooms.find(r)
+		if ri >= 0 and not (wreck.room_nodes[ri] as Array).is_empty():
+			lp = wreck.nav_pos[(wreck.room_nodes[ri] as Array)[0]] - Vector3(0, 0.8, 0)
+		z[nm] = wreck.to_global(lp)
+	for i in divers.size():
+		if is_instance_valid(divers[i]):
+			z["Near diver %d" % (i + 1)] = (divers[i] as Node3D).global_position + Vector3(0, -0.5, 0)
 	return z

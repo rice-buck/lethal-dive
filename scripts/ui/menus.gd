@@ -12,7 +12,6 @@ DROP            G   (inside the bell = stow it on the racks)
 USE ITEM        Left click   (light a flare, put on gear, fire the spear gun)
 HEADLAMP        F   (when you're wearing one)
 DIVE WATCH      Hold V   (depth + air left in your tank)
-SCANNER TABLET  Hold Q   (radar: where scrap is, not what it is)
 SCAN            Right click   (name + value of scrap right next to you)
 SLOTS           1-4 or mouse wheel
 PAUSE           Esc

@@ -36,18 +36,13 @@ var _reach_t := 0.0
 var _tilt := 0.0
 var _lag := Vector2.ZERO
 var _watch_view: Node3D
-var _tablet_view: Node3D
 var _watch_vp: SubViewport
-var _tablet_vp: SubViewport
-var radar: RadarScreen
 var _watch_t := 0.0     # 0 = lowered, 1 = raised to your face
-var _tablet_t := 0.0
 var _tread := 0.0
+var _back := 0.0        # 0..1 how much you're swimming backwards
 ## What the player wants to look at this frame (set by Player from input).
 var want_watch := false
-var want_tablet := false
 var force_watch := false     # tests/screenshots
-var force_tablet := false
 
 
 func setup(p: Player) -> void:
@@ -131,16 +126,12 @@ func _build_arms() -> void:
 	_hold_two.name = "HoldTwoHanded"
 	_hold_two.position = Vector3(0, -0.58, -0.95)
 	arms_root.add_child(_hold_two)
-	# Gear worn on the forearms (always visible): dive watch left, scanner tablet right.
+	# The dive watch, worn on the left forearm (always visible).
 	var wk := MeshKit.new()
 	wk.box(Vector3(0.095, 0.016, 0.04), Transform3D(Basis(), Vector3(0, 0.04, -0.25)), Color(0.08, 0.08, 0.09))
 	wk.box(Vector3(0.045, 0.024, 0.045), Transform3D(Basis(), Vector3(0, 0.05, -0.25)), Color(0.15, 0.15, 0.16))
 	wk.box(Vector3(0.032, 0.004, 0.032), Transform3D(Basis(), Vector3(0, 0.0625, -0.25)), Retro.LCD_BG)
 	_gear(_l_elbow, wk)
-	var tk := MeshKit.new()
-	tk.box(Vector3(0.085, 0.02, 0.12), Transform3D(Basis(), Vector3(0, 0.05, -0.12)), Color(0.2, 0.22, 0.2))
-	tk.box(Vector3(0.065, 0.004, 0.085), Transform3D(Basis(), Vector3(0, 0.061, -0.12)), Color(0.04, 0.22, 0.1))
-	_gear(_r_elbow, tk)
 	_build_gadget_views()
 
 
@@ -152,8 +143,8 @@ func _gear(parent: Node3D, k: MeshKit) -> void:
 	parent.add_child(mi)
 
 
-## The "look at your wrist" views: a forearm brought up in front of the camera with the watch
-## (left, hold V) or the scanner tablet (right, hold Q) facing you. Screens are live SubViewports.
+## The "look at your wrist" view: the left forearm brought up in front of the camera with the dive
+## watch facing you (hold V). The screen is a live SubViewport.
 func _build_gadget_views() -> void:
 	# --- watch (left forearm comes in from the lower left, hand points right) ---
 	_watch_view = Node3D.new()
@@ -175,29 +166,6 @@ func _build_gadget_views() -> void:
 	_watch_view.add_child(q)
 	_watch_view.visible = false
 	_watch_vp.render_target_update_mode = SubViewport.UPDATE_ONCE   # warm up fonts now, not on first look
-
-	# --- tablet (right forearm comes in from the lower right, hand points left) ---
-	_tablet_view = Node3D.new()
-	_tablet_view.name = "TabletView"
-	arms_root.add_child(_tablet_view)
-	_view_forearm(_tablet_view, Vector3(0.5, -0.14, -0.06), 1.0)
-	var tk := MeshKit.new()
-	tk.box(Vector3(0.2, 0.15, 0.03), Transform3D(Basis(), Vector3(0.09, 0, 0.065)), Color(0.2, 0.22, 0.2))
-	tk.box(Vector3(0.21, 0.02, 0.034), Transform3D(Basis(), Vector3(0.09, 0.07, 0.065)), Color(0.12, 0.13, 0.12))
-	tk.box(Vector3(0.21, 0.02, 0.034), Transform3D(Basis(), Vector3(0.09, -0.07, 0.065)), Color(0.12, 0.13, 0.12))
-	tk.box(Vector3(0.012, 0.012, 0.01), Transform3D(Basis(), Vector3(0.175, 0.05, 0.083)), Color(0.9, 0.2, 0.1))  # LED
-	tk.rod(Vector3(0.0, 0.075, 0.06), Vector3(-0.02, 0.12, 0.06), 0.005, 0.004, Color(0.1, 0.1, 0.1), 5)        # antenna
-	tk.box(Vector3(0.06, 0.16, 0.06), Transform3D(Basis(), Vector3(0.09, 0, 0.025)), Color(0.07, 0.07, 0.08))  # strap
-	_gear(_tablet_view, tk)
-	radar = RadarScreen.new()
-	var sc2 := Retro.screen(_tablet_view, Vector2i(320, 220), radar, 0.4)
-	_tablet_vp = sc2[0]
-	radar.setup(player)
-	var q2 := Retro.quad(0.17, 0.117, sc2[1])
-	q2.position = Vector3(0.09, 0, 0.0815)
-	_tablet_view.add_child(q2)
-	_tablet_view.visible = false
-	_tablet_vp.render_target_update_mode = SubViewport.UPDATE_ONCE
 
 
 ## A forearm from `elbow` to the wrist at the origin, plus a glove pointing on past the wrist.
@@ -331,6 +299,9 @@ func _process(delta: float) -> void:
 		return
 	var vel := player.velocity
 	var speed := vel.length()
+	# How much of the movement is backwards (relative to where you face): drives the back-paddle.
+	var local_v := player.global_transform.basis.inverse() * vel
+	_back = lerpf(_back, clampf((local_v.z - 0.3) / 1.2, 0.0, 1.0), clampf(delta * 5.0, 0.0, 1.0))
 	var swimming := player.mode == Player.Mode.SWIM or player.mode == Player.Mode.NOCLIP
 	var it := player.held_item()
 	var holding := it != null
@@ -351,6 +322,8 @@ func _process(delta: float) -> void:
 	var tread := [-0.3 + 0.06 * sin(_tread * 2.0), 0.36, 1.0, 0.15 + 0.45 * sc]
 	var move := clampf((speed - 0.5) / 1.3, 0.0, 1.0)
 	if swimming:
+		if _back > 0.01:
+			stroke = _blend_pose(stroke, _back_pose(_stroke), _back)
 		stroke = _blend_pose(tread, stroke, move)
 	var idle_bob := sin(Time.get_ticks_msec() * 0.002) * 0.03
 	var r_pose: Array = lowered
@@ -379,8 +352,9 @@ func _process(delta: float) -> void:
 	# --- body ---
 	var tilt_target := 0.0
 	if swimming:
-		var horiz := Vector2(vel.x, vel.z).length()
-		tilt_target = -1.5 * clampf(horiz / 2.5, 0.0, 1.0)
+		var fwd_speed := maxf(-local_v.z, 0.0) + Vector2(local_v.x, 0.0).length() * 0.5
+		# Forward: body swings out flat behind you. Backward: stay upright and lean back a little.
+		tilt_target = -1.5 * clampf(fwd_speed / 2.5, 0.0, 1.0) * (1.0 - _back) + 0.3 * _back
 	_tilt = lerpf(_tilt, tilt_target, clampf(delta * 3.0, 0.0, 1.0))
 	body_pivot.rotation.x = _tilt
 	var legs := Vector2.ZERO
@@ -397,12 +371,40 @@ func _process(delta: float) -> void:
 		var thigh: Node3D = pair[0]
 		var knee: Node3D = pair[1]
 		var ankle: Node3D = pair[2]
-		var ph := legs.x * (1.0 if i == 0 else -1.0)
-		thigh.rotation.x = lerpf(thigh.rotation.x, ph, k)
+		var sgn := 1.0 if i == 0 else -1.0
+		var ph := legs.x * sgn
 		var bend := legs.y if (i == 0) == (legs.x > 0.0) else legs.y * 0.3
+		if swimming and _back > 0.01:
+			# Back-finning: both knees drawn up, fins sculling in small alternating strokes.
+			var bph := 0.55 + sin(_kick * 0.7) * 0.2 * sgn
+			var bbend := 1.0 + 0.3 * sin(_kick * 0.7 + 0.8) * sgn
+			ph = lerpf(ph, bph, _back)
+			bend = lerpf(bend, bbend, _back)
+		thigh.rotation.x = lerpf(thigh.rotation.x, ph, k)
 		knee.rotation.x = lerpf(knee.rotation.x, -bend, k)
 		# Fins point along the leg while swimming, forward when standing.
-		ankle.rotation.x = lerpf(ankle.rotation.x, -1.45 if swimming else 0.0, clampf(delta * 5.0, 0.0, 1.0))
+		var fin_angle := lerpf(-1.45, -0.7 + 0.25 * sin(_kick * 0.7 + float(i) * PI), _back)
+		ankle.rotation.x = lerpf(ankle.rotation.x, fin_angle if swimming else 0.0, clampf(delta * 5.0, 0.0, 1.0))
+
+
+## Back-paddle keyframes (swimming backwards): the reverse idea of the breaststroke, not a replay of it.
+## Hands start low by the hips, sweep out and up, push the water forward in front of you with flat
+## palms, then drop back down close to the body.
+func _back_pose(phase: float) -> Array:
+	var keys := [
+		[-0.75, 0.4, 0.95, 0.15],
+		[-0.15, 0.7, 0.55, -0.25],
+		[0.35, 0.18, 0.05, 0.1],
+		[-0.55, -0.05, 1.15, 0.55],
+	]
+	var f := fposmod(phase / TAU, 1.0) * keys.size()
+	var i := int(f) % keys.size()
+	var j := (i + 1) % keys.size()
+	var t := f - floorf(f)
+	t = t * t * (3.0 - 2.0 * t)
+	var a: Array = keys[i]
+	var b: Array = keys[j]
+	return [lerpf(a[0], b[0], t), lerpf(a[1], b[1], t), lerpf(a[2], b[2], t), lerpf(a[3], b[3], t)]
 
 
 ## Breaststroke keyframes for one arm: glide → outsweep → pull in → recover.
@@ -438,15 +440,9 @@ func _blend_pose(a: Array, b: Array, t: float) -> Array:
 
 func _update_gadgets(delta: float) -> void:
 	_watch_t = move_toward(_watch_t, 1.0 if (want_watch or force_watch) else 0.0, delta * 5.0)
-	_tablet_t = move_toward(_tablet_t, 1.0 if (want_tablet or force_tablet) else 0.0, delta * 5.0)
 	_place_view(_watch_view, _watch_vp, _l_shoulder, _watch_t,
 		Transform3D(Basis.from_euler(Vector3(0.3, 0.32, 0.1)), Vector3(-0.03, -0.075, -0.3)),
 		Transform3D(Basis.from_euler(Vector3(-0.9, 0.3, 0.6)), Vector3(-0.3, -0.62, -0.18)))
-	_place_view(_tablet_view, _tablet_vp, _r_shoulder, _tablet_t,
-		Transform3D(Basis.from_euler(Vector3(0.32, -0.22, -0.06)), Vector3(-0.04, -0.07, -0.36)),
-		Transform3D(Basis.from_euler(Vector3(-0.9, -0.3, -0.6)), Vector3(0.32, -0.64, -0.2)))
-	if radar != null:
-		radar.active = _tablet_t > 0.6
 
 
 ## Blend a gadget view between its lowered (off-screen) and raised transforms, hiding the normal
@@ -465,4 +461,4 @@ func _place_view(view: Node3D, vp: SubViewport, arm: Node3D, t: float, up: Trans
 
 
 func gadget_raised() -> bool:
-	return _watch_t > 0.5 or _tablet_t > 0.5
+	return _watch_t > 0.5

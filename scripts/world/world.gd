@@ -71,7 +71,7 @@ func begin() -> void:
 	await get_tree().create_timer(2.5).timeout
 	GameState.toast("Drop loot (G) inside the bell to stow it. Get back before the bell's air runs out.", 6.0)
 	await get_tree().create_timer(2.5).timeout
-	GameState.toast("Hold V to check your dive watch (air, depth). Hold Q for the scrap radar. Right-click next to scrap to see its value.", 7.0)
+	GameState.toast("Hold V to check your dive watch (air, depth). Scrap glints in the dark: right-click next to it to see its value.", 7.0)
 	await get_tree().create_timer(2.5).timeout
 	GameState.toast("Quota and cargo are on the screen in the wheelhouse. Flares are in the red crate on deck.", 6.0)
 
@@ -292,6 +292,8 @@ func travel_to(id: String, subtitle_override: String = "") -> void:
 	GameState.location_id = id
 	if id == "reef":
 		GameState.reef_seed = randi() % 1000000 + 1   # a fresh reef every visit
+	if id == "wreck":
+		GameState.wreck_seed = randi() % 1000000 + 1  # and a fresh ship
 	_load_location(id)
 	if id == "reef" and subtitle_override.begins_with("New reef"):
 		subtitle_override = "New reef layout (seed %d)" % GameState.reef_seed
@@ -415,11 +417,17 @@ func dev_shark_charge() -> void:
 
 
 func dev_diver_hunt() -> void:
-	if location is WreckSite and (location as WreckSite).diver != null:
-		(location as WreckSite).diver.dev_force_hunt()
-		GameState.toast("The diver knows where you are.", 2.0)
+	if location is WreckSite and not (location as WreckSite).divers.is_empty():
+		var site := location as WreckSite
+		var best: HauntedDiver = null
+		for d in site.divers:
+			if is_instance_valid(d) and (best == null or (d as Node3D).global_position.distance_to(player.global_position) < best.global_position.distance_to(player.global_position)):
+				best = d
+		if best != null:
+			best.dev_force_hunt()
+			GameState.toast("The nearest diver knows where you are.", 2.0)
 	else:
-		GameState.toast("The diver lives in the shipwreck (start a dive there).", 2.5)
+		GameState.toast("The divers live in the shipwreck (start a dive there).", 2.5)
 
 
 func dev_remove_monsters() -> void:
@@ -524,7 +532,7 @@ func dev_inspect_text() -> String:
 		maxf(Balance.WATER_Y - p.head.global_position.y, 0.0)])
 	lines.append("mode %s   O2 %.0fs   HP %.0f   carry %.0f lb   air pocket %s" % [
 		Player.Mode.keys()[p.mode], p.oxygen, p.health, p.total_weight(), p.in_air_pocket])
-	lines.append("reef seed %d" % GameState.reef_seed)
+	lines.append("reef seed %d   wreck seed %d" % [GameState.reef_seed, GameState.wreck_seed])
 	lines.append("location %s   dives %d/%d   quota $%d/$%d   wallet $%d   busy %s" % [
 		location.location_id, GameState.dives_done, Balance.DIVES_PER_QUOTA, GameState.sold_this_cycle,
 		GameState.quota, GameState.money, _busy])

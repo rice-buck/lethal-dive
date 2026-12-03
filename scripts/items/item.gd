@@ -26,6 +26,8 @@ var _scan_time := 0.0
 var _color := Color.WHITE
 var _mat_kind := "plastic"
 var _mesh_inst: MeshInstance3D
+var _sparkle: MeshInstance3D
+var _glow: OmniLight3D
 
 static var _mats: Dictionary = {}
 
@@ -69,8 +71,41 @@ func setup(id: String, def: Dictionary, rng: RandomNumberGenerator) -> void:
 	_visual.add_child(mi)
 	_mesh_inst = mi
 
+	if is_scrap:
+		_build_attention()
 	_scan_label = _make_tag(Color(0.45, 1.0, 0.55))
 	_marker_label = _make_tag(Color(1.0, 0.6, 0.15))
+
+
+## No scanner: loose scrap catches the eye on its own with a twinkle and a small warm glow.
+func _build_attention() -> void:
+	_sparkle = MeshInstance3D.new()
+	_sparkle.name = "Sparkle"
+	var qm := QuadMesh.new()
+	qm.size = Vector2(0.9, 0.9)
+	_sparkle.mesh = qm
+	_sparkle.material_override = Shaders.scrap_sparkle()
+	_sparkle.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_sparkle.position = Vector3(0, size.y * 0.5 + 0.05, 0)
+	add_child(_sparkle)
+	_glow = OmniLight3D.new()
+	_glow.name = "Glow"
+	_glow.light_color = Color(1.0, 0.85, 0.55)
+	_glow.light_energy = 1.2
+	_glow.omni_range = 3.2
+	_glow.omni_attenuation = 1.3
+	_glow.shadow_enabled = false
+	_glow.light_specular = 0.2
+	_glow.position = Vector3(0, size.y * 0.5 + 0.35, 0)
+	add_child(_glow)
+
+
+func _update_attention() -> void:
+	if _sparkle == null:
+		return
+	var on := state == State.WORLD
+	_sparkle.visible = on
+	_glow.visible = on and global_position.y < Balance.WATER_Y
 
 
 func _make_tag(color: Color) -> Label3D:
@@ -106,6 +141,7 @@ func _physics_process(_delta: float) -> void:
 
 
 func _process(delta: float) -> void:
+	_update_attention()
 	if _scan_time > 0.0:
 		_scan_time -= delta
 		if _scan_time <= 0.0 or state == State.HELD:

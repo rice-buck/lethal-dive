@@ -20,6 +20,12 @@ CRTs), `TerminalUI` (typed command line), GPU fish schools (`FishSchool` + `Shad
 CPU work; diver/shark scatter via two global shader values), and the moray body bent on the GPU
 (`Shaders.eel_body` reads 25 chain points per frame).
 
+Phase 6b: `Wreck` became a seeded generator (compartments → lower rooms, cabin decks, superstructure, vertical
+links, openings), meshes/collision split per compartment, per-room portal and furniture lists (with door "clear
+zones" furniture keeps out of), A* on a binary heap, cut-off nav nodes pruned. `HauntedDiver` is a procedural
+skeleton (two-bone IK arms, FK legs) with walk/swim blending. The scanner tablet and `RadarScreen` are gone;
+`Item` scrap carries a sparkle billboard (`Shaders.scrap_sparkle`) and a small OmniLight.
+
 Phase 6 added: `Wreck` (world/wreck/wreck.gd: the ship is DATA — a list of room AABBs and portals; each room
 face becomes wall slabs with the portal holes cut out by grid decomposition, giving the mesh, the collision and
 a nav graph of room / door / lookout nodes with A* in one pass; furniture AABBs in `solids` keep nav edges out of

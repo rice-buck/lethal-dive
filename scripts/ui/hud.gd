@@ -48,7 +48,7 @@ func setup(w: World) -> void:
 	add_child(root)
 
 	# Deliberately minimal (Lethal Company style): no health bar, no air bar, no hotbar. Air and depth
-	# live on your dive watch (hold V), scrap on the scanner tablet (hold Q), run stats on the retro
+	# live on your dive watch (hold V), run stats on the retro
 	# screens in the wheelhouse and the bell. On screen: crosshair, prompts, a stamina line, and the
 	# screen edges going red when you're badly hurt.
 	_build_top_left()

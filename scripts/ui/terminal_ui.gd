@@ -284,7 +284,7 @@ func _bestiary(which: String) -> String:
 	if which.begins_with("EEL") or which.begins_with("MORAY"):
 		return "GIANT MORAY  (Gymnothorax sp.)\nLives in holes in the reef walls and never leaves them.\nGlowing eyes and a hiss mean you are too close. Linger and\nit WILL come out - up to 5 m - to bite.\nCOUNTER: keep your distance. Take another channel.\n"
 	if which.begins_with("DIVER") or which.begins_with("HAUNT") or which.begins_with("DROWN"):
-		return "THE DROWNED DIVER  (Margaret Hale, 1931)\nHard-hat diver lost salvaging the wreck. Something still walks\nher decks in his suit. You will HEAR him first: a regulator\nbreathing in the dark. His bubbles rise through the decks.\nGreen portholes: searching. RED: aiming. Move.\nHe reloads slowly. He never leaves the ship, but he will shoot\nout of windows and hatches.\nCOUNTER: break line of sight, change rooms, get out of his\nsearch area. Headlamp off and he sees less. 3 spears drive\nhim off for a while.\n"
+		return "THE DROWNED DIVERS\nA salvage crew lost on the liner. Three of them still walk her\ndecks, each in his own part of the ship. You will HEAR them\nfirst: regulator breathing, lead boots on the deck plates.\nWhen one sees you he stops and stares. Then he swims at you.\nGreen: searching. Orange: hunting. RED: aiming. Move.\nHe reloads slowly and comes in swinging while he does.\nThey never leave the ship, but will shoot out of windows,\nhatches and breaches.\nCOUNTER: break line of sight, change rooms, get out of his\npart of the ship. Lamp off and he sees less. 3 spears drive\none off for a while.\n"
 	return "BESTIARY - known species\n  SHARK\n  MORAY\n  DIVER\nType BESTIARY <NAME>.\n"
 
 

@@ -37,6 +37,7 @@ var selected := 0
 var in_air_pocket := false
 var head_under := false
 var sprinting := false
+var _stuck_t := 0.0
 var stamina := 1.0              # 0..1, drawn as the thin line at the bottom of the screen
 var _exhausted := false
 var _stam_delay := 0.0
@@ -256,7 +257,6 @@ func _physics_process(delta: float) -> void:
 		var want_sprint := Input.is_action_pressed("sprint") and (input_dir.length() > 0.1 or absf(up) > 0.1)
 		sprinting = want_sprint and stamina > 0.0 and not _exhausted
 	rig.want_watch = _can_act() and Input.is_action_pressed("watch")
-	rig.want_tablet = _can_act() and Input.is_action_pressed("tablet")
 	_update_stamina(delta)
 
 	if Dev.noclip != _noclip_was:
@@ -347,12 +347,53 @@ func _move_swim(delta: float, input_dir: Vector2, up: float) -> void:
 	if sprinting:
 		spd *= Balance.SWIM_SPRINT_MULT
 	velocity = velocity.lerp(wish * spd, clampf(Balance.SWIM_ACCEL * delta, 0.0, 1.0))
+	var before := global_position
 	# Buoyancy: heavy loot drags you down.
 	velocity.y -= (Balance.BASE_SINK + total_weight() * Balance.SINK_PER_LB) * delta
 	# Can't leave the water by swimming up — just bob at the surface.
 	if head.global_position.y > Balance.WATER_Y + 0.3 and velocity.y > 0.0:
 		velocity.y = 0.0
 	move_and_slide()
+	_check_stuck(delta, wish, before)
+
+
+## Wedged between rocks/coral: you're pushing but not moving while touching something. After a
+## moment, pop to the nearest spot where you fit (prefers up and back the way you came).
+func _check_stuck(delta: float, wish: Vector3, before: Vector3) -> void:
+	var trying := wish.length() > 0.3
+	var moved := (global_position - before).length() / maxf(delta, 0.0001)
+	if trying and moved < 0.3 and get_slide_collision_count() > 0:
+		_stuck_t += delta
+	else:
+		_stuck_t = maxf(_stuck_t - delta * 2.0, 0.0)
+	if _stuck_t > 0.6:
+		_stuck_t = 0.0
+		_unstick(wish)
+
+
+func _unstick(wish: Vector3) -> void:
+	var space := get_world_3d().direct_space_state
+	var shape := CapsuleShape3D.new()
+	shape.radius = 0.37
+	shape.height = 1.74
+	var q := PhysicsShapeQueryParameters3D.new()
+	q.shape = shape
+	q.collision_mask = Layers.WORLD
+	q.margin = 0.02
+	var w := wish.normalized() if wish.length() > 0.01 else Vector3.FORWARD
+	var side := w.cross(Vector3.UP).normalized() if absf(w.y) < 0.95 else Vector3.RIGHT
+	var dirs := [Vector3.UP, (-w + Vector3.UP).normalized(), -w, (w + Vector3.UP).normalized(), side, -side,
+		(side + Vector3.UP).normalized(), (-side + Vector3.UP).normalized(), w, Vector3.DOWN]
+	for dist in [0.35, 0.7, 1.1, 1.6, 2.2]:
+		for d in dirs:
+			var dv: Vector3 = d
+			var p := global_position + dv * float(dist)
+			q.transform = Transform3D(Basis(), p + Vector3(0, 0.85, 0))
+			if space.intersect_shape(q, 1).is_empty():
+				var tw := create_tween()
+				tw.tween_property(self, "global_position", p, 0.15).set_trans(Tween.TRANS_SINE)
+				velocity = dv * 1.5
+				return
 
 
 func _move_noclip(input_dir: Vector2, up: float) -> void:
@@ -723,7 +764,7 @@ func _use_selected() -> void:
 
 
 ## Right-click: a short-range sonar pulse that shows the name and value of scrap right next to you
-## (like Lethal Company). Finding scrap further away is the scanner tablet's job (hold Q).
+## (like Lethal Company). Scrap further away you find by eye: it glints.
 func scan() -> void:
 	if _scan_cd > 0.0:
 		return

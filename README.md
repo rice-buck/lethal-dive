@@ -31,7 +31,6 @@ and copy the red error lines into the chat. That's all I need to fix it.
 | Drop (inside the bell = stow on the racks) | G |
 | Use item (light a flare) | Left click |
 | **Dive watch** (depth, air left) | **Hold V** |
-| **Scanner tablet** (radar: where scrap is) | **Hold Q** |
 | Show name + value of scrap right next to you | Right click |
 | Headlamp on/off (once you wear one) | F |
 | Put on gear / fire spear gun / load spears / light flare | Left click |
@@ -44,7 +43,7 @@ and copy the red error lines into the chat. That's all I need to fix it.
 
 1. **Boat** at the Coral Reef. Walk to the yellow **diving bell** at the stern and pull its **lever** (E).
 2. The bell sinks to the seafloor. The **bell's air reserve** (20 min) starts draining.
-3. Swim out, find scrap (hold Q for the radar, right-click next to it for its value), carry it back. **Drop it inside the bell (G)** to stow it.
+3. Swim out, find scrap (it glints and glows, right-click next to it for its value), carry it back. **Drop it inside the bell (G)** to stow it.
    The bell holds 30 volume. Heavy items (toilet, ship's bell) are two-handed and make you sink.
 4. Standing inside the bell refills your tank, **but that spends bell air**.
 5. Pull the lever to surface. Loot is unloaded to the **cargo deck**. If the reserve hits 0,
@@ -59,10 +58,10 @@ Cargo from earlier dives is safe. You respawn on the boat and the dive counts as
 **What's on screen:** almost nothing, like Lethal Company. A crosshair, prompts, and a thin stamina
 line at the bottom that appears when you sprint. There is no health bar: when you're badly hurt (under
 25) the edges of the screen go red. Your **air** (5 min tank) and **depth** are on the **dive watch** on
-your left wrist (hold V); it beeps when you're low. **Scrap** shows on the **scanner tablet** on your right
-forearm (hold Q): a sweep radar that pings and lights up a blip for each piece of scrap within 45 m
-(hollow = well above or below you, square = the bell). It never tells you what or how much: right-click
-when you're right next to something to see its name and value. Quota, dives, wallet and cargo are on the
+your left wrist (hold V); it beeps when you're low. There's no scanner: **loose scrap gives itself away**:
+it twinkles every couple of seconds, glows with a small warm light (you'll spot it in a pitch-dark
+room), and shimmers with a band of light when your lamp is on it. It never tells you what or how much:
+right-click when you're right next to something to see its name and value. Quota, dives, wallet and cargo are on the
 big retro screen in the **wheelhouse**; the bell has its own little screen for its air and load. The
 **ship terminal** is a typed command line (HELP, STATUS, STORE, BUY, SITES, ROUTE, BESTIARY, EXIT).
 
@@ -166,31 +165,43 @@ den, so the counter is to **keep your distance** and pick another channel.
 switch between the reef and the wreck between dives (your remaining dives carry over); when the quota is
 due you still sail to shore first, and after selling the helm takes you to whichever site you routed.
 
-**The wreck:** the cargo steamer *Margaret Hale*, sitting upright 38 m down, about 20 m from where the
-bell lands. Darker and murkier than the reef: bring a headlamp. Ways in: the two open **cargo hatches**
-on the deck, the torn **hull breach** on the starboard side of Cargo Hold 2, the superstructure's front
-door, the galley's broken window, and the bridge's blown-out windows and wing door.
+**The wreck:** an ocean liner the size of the Titanic (about 225 m long, 26 m wide, seven decks),
+sitting upright 52 m down, with the bell landing on the seabed about 16 m off her starboard side. **Every
+visit is a different ship**: a new name (welded in steel letters on her bow and stern, with her home port),
+new compartments, new rooms, new ways in. Bring a headlamp.
 
-| Inside | What's there |
+| Deck | What's there |
 |---|---|
-| Chain Locker, Cargo Holds 1 & 2 | tall holds full of crates and barrels, a tipped-over car |
-| Engine Room | engine block, boilers, pipes; reached from Hold 2 or the hatch in the Mess Hall floor |
-| Crew Corridor, Crew Cabins, Galley, Mess Hall | the first deck of the superstructure, bunks and lockers |
-| Captain's Cabin, Radio Room, Stairwell | second deck, up the hatch at the end of the corridor |
-| The Bridge | top deck, the ship's wheel and telegraph |
+| Boat Deck house | the bridge (blown-out windows), wheelhouse, chart room, officers' and captain's quarters, wireless room, gymnasium; broken funnels and empty davits outside |
+| A Deck | the **Grand Staircase** (two decks tall, under a glass dome you can swim down through), lounges, smoking room, reading room, café, parlour suites; the promenade runs outside it |
+| B to D Decks | long side corridors with cabins either side, stairwells, and big rooms in the middle: dining saloons, library, swimming bath, Turkish bath, galley, hospital, post office... |
+| D to F Decks | the lower ship: forepeak stores, cargo holds (with hatch trunks up to the deck and the odd motor car), 3-5 boiler rooms, the engine room, aft stores; watertight doors link them along the bottom |
 
-Most of the scrap is inside, and the best odds are deep in (engine room, captain's cabin, bridge).
-New wreck-only scrap: **Brass Porthole**, **Pocket Watch**, **Ship's Wheel** (two-handed).
+**Ways in:** hull breaches and open gangway doors (mostly on the side facing the bell), the cargo hatch
+trunks and deck hatches, the promenade doors and broken windows, the bridge windows, and the Grand
+Staircase dome. Inside, stairwell hatches go up and down through every deck. Most scrap is inside, with
+better odds deeper down and in the grand rooms. Wreck-only scrap: **Brass Porthole**, **Pocket Watch**,
+**Ship's Wheel** (two-handed). Outside: a debris field of fallen funnels, lifeboats, deck chairs, coal,
+suitcases and shoes.
 
-**The drowned diver** walks her decks. You'll **hear him first**: slow regulator breathing through a
-brass helmet, and you'll see his **bubbles** rising through the decks. His helmet portholes glow
-**green** while he's searching and turn **red** when he aims (with a ratchet click): move or get out of
-sight, because he fires about a second later. His spear is slow enough to dodge and hurts (35). Then he
-has to **reload for about 5 s** (portholes flicker): that's your window. He sees you much further with
-your headlamp on, and hears you sprint-kicking nearby. Lose him by **breaking line of sight and changing
-rooms**; he'll search where he last saw you for a while, then go back to wandering. He **never leaves the
-ship**, but he will shoot at you through windows, hatches and the breach. Three hits with the spear gun
-drive him off for a minute. (`BESTIARY DIVER` on the terminal.)
+**The drowned divers.** Three of them, each haunting his own third of the ship. A brass helmet with a
+**skull behind the glass**, bony hands, lead boots, a spear gun.
+- You'll **hear them first**: slow regulator breathing, and the **clank of lead boots** on the deck plates
+  as they walk. Their bubbles rise through the decks. They stop in doorways and slowly turn their helmets,
+  looking.
+- When one **spots you** he freezes, his head snaps round, his eyes flare and you hear it. Then he comes:
+  he **swims** after you (body tipped forward, legs kicking), faster than he walks.
+- Helmet and eyes **green** = searching, **orange** = hunting, **red** = aiming (with a ratchet click).
+  About a second later he fires, aiming where you're swimming to. Spears hurt (35) but are slow enough to
+  dodge.
+- He then **reloads for about 4.5 s**, and he'll charge in to club you with the gun butt (25) if you're
+  close. That window is your chance to break away.
+- He sees you much further with your headlamp on, hears you sprint-kicking within 12 m, and notices you
+  swimming right past him.
+- **Lose him:** break line of sight, change rooms, get out of his third of the ship. He searches where he
+  last saw you for a while, then goes back to wandering. They **never leave the ship**, but will shoot
+  through windows, hatches and breaches. Three hits with your spear gun drive one off for a minute.
+  (`BESTIARY DIVER` on the terminal.)
 
 ## Dev / sandbox mode
 

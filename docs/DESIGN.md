@@ -30,8 +30,8 @@
 
 ## Player
 - Starter tank: 5 min. Shop tanks: 7.5 min, 9.5 min (Phase 5).
-- HUD-less: air/depth on a wrist dive watch (hold V), scrap on a forearm radar tablet (hold Q; location only),
-  right-click shows name + value of adjacent scrap. Stamina line for sprinting; red screen edges under 25 HP, no
+- HUD-less: air/depth on a wrist dive watch (hold V). No scanner (removed after feedback): loose scrap twinkles,
+  glows with a small warm light and shimmers under your lamp; right-click shows name + value of adjacent scrap. Stamina line for sprinting; red screen edges under 25 HP, no
   health bar. Run stats on the retro wheelhouse CRT and the bell's CRT; the terminal is a typed command line.
 - Flippers: **+20%** speed — built.
 - Headlamp / pro headlamp — built (F toggles; battery recharges on the boat / in the bell). Needed for wreck and depths.
@@ -57,14 +57,17 @@
   Arch. The Spine was cut. **Random layout per visit** (GameState.reef_seed, rolled in World.travel_to): maze,
 dens and landmark placement all come from it; drop-off always west, landing plateau always under the bell. Scrap is weighted by area: the sloop and the
   drop-off ledge use the richer "wreck" pool (risk/reward).
-- Shipwreck (medium) — built in Phase 6. The cargo steamer *Margaret Hale*, upright on a dark silt plain at 38 m,
-  ~20 m from where the bell lands. Rooms: Chain Locker (forepeak), Cargo Holds 1 and 2 (8 m tall, open cargo
-  hatches on deck, hull breach on Hold 2's starboard side), Engine Room; superstructure aft: Crew Corridor, 3 crew
-  cabins, Galley, Mess Hall (floor hatch down to the engine room), Captain's Cabin, Radio Room, Stairwell, The Bridge
-  (blown-out windows, wing door). Fixed layout (not random). ~82% of scrap spawns inside, weighted to the deep rooms
-  (engine room, captain's cabin, bridge); the rest in the debris field. Wreck-only scrap: Brass Porthole, Pocket Watch,
-  Ship's Wheel (2H). Choose the site with ROUTE on the terminal; the helm sails there (free until Phase 8 adds costs).
-  You can switch site between dives; remaining dives carry over.
+- Shipwreck (medium) — built in Phase 6, rebuilt in 6b as a **Titanic-size liner, generated per visit**
+  (GameState.wreck_seed): ~225 m, 26 m beam, F-B decks in the hull + A Deck and the Boat Deck house; ~400 rooms.
+  Bow-to-stern watertight compartments (15-20 m): forepeak, 1-2 cargo holds, 3-5 boiler rooms, engine room, 1-2
+  holds, aft stores (multi-deck rooms, watertight doors along the bottom); cabin decks above (side corridors,
+  outboard cabins, inboard cabins or a public room, stairwell/cargo trunk stacked through every deck with hatches);
+  superstructure: Grand Staircase atrium with glass dome, lounges, suites; bridge, officers, wireless, gym.
+  Ways in: breaches and gangway doors (mostly bell side), cargo trunks, deck hatches, promenade doors/windows,
+  bridge windows, dome. 52 m deep; bell lands 16 m off her starboard side. Name welded on bow and stern. Debris
+  field: fallen funnels, lifeboats, chairs, coal, suitcases, shoes. ~85% of scrap inside, weighted by room kind
+  and depth. Wreck-only scrap: Brass Porthole, Pocket Watch, Ship's Wheel (2H). ROUTE on the terminal; the helm
+  sails there (free until Phase 8 adds costs). You can switch site between dives; remaining dives carry over.
 - Depths (very dangerous, dark) — Phase 7.
 
 ## Monsters (each has a *different* counter)
@@ -81,14 +84,16 @@ dens and landmark placement all come from it; drop-off always west, landing plat
   of the hole for up to 8 s, 20 damage bite) → retract (3 s cooldown). 9 m body; the hidden part runs back into
   the rock and down. Counter: keep your distance.
 - **Bell door — built:** hinged, porthole window; shut while travelling, open on deck/seafloor.
-- **Haunted diver (wreck) — built:** brass Mark V helmet, cut air hose, spear gun. Moves only along the wreck's
-  room graph, so he can never leave the ship, but shoots out of windows, hatches and the breach. Breathing loop
-  (audible ~30 m) and bubble bursts that rise through the decks. Wander → investigate (hears you sprint within 9 m)
-  → hunt (sees you within 22 m, 34 m if your headlamp is on, 140° view) → aim (1.1 s, portholes go red, ratchet
-  click; locks 0.3 s before firing; breaking line of sight cancels it) → fire (35 damage, 16 m/s, dodgeable) →
-  5.5 s reload (portholes flicker). Shove at arm's length (20). Loses you → searches your last spot and the rooms
-  next to it for 14 s → wanders. 3 spear-gun hits banish him for 60 s; he re-forms far from you. Quiet for the
-  first 20 s of a dive. Counter: break line of sight, change rooms, leave his search radius, lamp off.
+- **Haunted divers (wreck) — built, rebuilt in 6b:** three, one per third of the ship (territories; chase
+  anywhere aboard, wander home after). Brass Mark V helmet with a skull behind the glass, inflated canvas suit, lead
+  boots, bony hands, cut air hose, spear gun. Procedural skeleton (IK arms on the gun, FK legs): plodding walk with
+  boot clanks, swims (tipped forward, frog kick, free-arm stroke) when chasing or going through hatches, stands in
+  doorways turning his helmet. Moves only along the room graph (never leaves the ship), shoots out of openings.
+  Wander → investigate (hears sprinting within 12 m, any swimming within 5 m) → **notice** (freezes 0.7 s, head
+  snaps to you, eyes flare, sting) → hunt (sees 24 m / 36 m with your lamp, 140° view; swims 3.5 m/s) → aim (0.95 s,
+  red, ratchet click; leads your movement; breaking line of sight cancels) → fire (35 dmg, 18 m/s) → 4.5 s reload,
+  during which he charges at 4.2 m/s to club you (25). Searches 15 s after losing you. 3 spear hits banish him for
+  60 s. Quiet for the first 20 s of a dive. Counter: break line of sight, change rooms, leave his territory, lamp off.
 - **Octopus (depths):** camouflaged in rocks, fast ambush, grab that slowly kills. Counter: **light** — a strong
   headlamp or a flare makes it let go / back off. Solo needs a struggle/escape mechanic.
 

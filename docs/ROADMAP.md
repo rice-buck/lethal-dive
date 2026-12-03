@@ -21,6 +21,14 @@ Each phase ends with something playable for feedback.
 
 | 5b. Feedback round | Random reef per visit, moray comes out 7 m + head fixed to body, turtle direction, terminal keeps focus, unstuck + fewer snag colliders, back-swim animation, bell door with porthole | ✅ built |
 
+| 6b. Wreck feedback | Titanic-size liner generated per visit (~400 rooms, 7 decks, Grand Staircase, boiler/engine rooms, holds), name welded on the hull, 3 divers rebuilt (skeleton + IK, walk/swim animations, notice, lead aiming, gun-butt charge), scanner removed and scrap glints/glows, sharper filter | ✅ built |
+
+## Feedback wanted after Phase 6b
+- The liner: is she too big or too maze-like for one tank of air? Any room you couldn't get into or out of?
+- The divers: scary now? Too hard with three? (`WRECK_DIVERS`, `DIVER_HUNT_SPEED`, `DIVER_AIM_TIME`, `DIVER_RELOAD`)
+- Without the scanner, can you still find scrap? Too obvious / not obvious enough?
+- Filter: still soft? (dev panel resolution slider)
+
 ## Feedback wanted after Phase 6
 - The diver: too easy / too hard to get away from? (`DIVER_HUNT_SPEED` 3.0, `DIVER_RELOAD` 5.5 s, `DIVER_SIGHT` 22 m, 34 m with your lamp on)
 - Can you hear him early enough? Is the green → red helmet warning readable?

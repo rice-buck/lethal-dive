@@ -17,6 +17,7 @@ var quotas_met := 0
 var total_earned := 0
 var location_id := "reef"
 var reef_seed := 20261202       # new every visit to the reef (see World.travel_to)
+var wreck_seed := 731           # new every visit to the wreck
 var next_site := "reef"         # where the boat sails next (terminal ROUTE command)
 var dive_active := false
 var flare_stock := 0
@@ -44,6 +45,7 @@ func new_game(is_sandbox: bool) -> void:
 	location_id = "reef"
 	next_site = "reef"
 	reef_seed = randi() % 1000000 + 1
+	wreck_seed = randi() % 1000000 + 1
 	dive_active = false
 	flare_stock = Balance.START_FLARES
 	_next_uid = 1

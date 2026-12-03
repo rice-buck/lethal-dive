@@ -167,6 +167,11 @@ func _ready() -> void:
 		get_tree().quit()
 		return
 
+	if set_name == "scrapfilter":
+		await _scrapfilter_shots()
+		get_tree().quit()
+		return
+
 	if set_name == "filter":
 		await _filter_shots()
 		get_tree().quit()
@@ -313,10 +318,6 @@ func _ready() -> void:
 		await frames(40)
 		await shot("37_watch")
 		w.player.rig.force_watch = false
-		w.player.rig.force_tablet = true
-		await frames(60)
-		await shot("38_tablet")
-		w.player.rig.force_tablet = false
 		w.player.set_physics_process(true)
 		main.hud.visible = true
 		Dev.god_mode = false
@@ -407,6 +408,7 @@ func _eel_shots(reef: ReefSite) -> void:
 
 func _wreck_shots() -> void:
 	Dev.fast_bell = true
+	ScreenFilter.set_enabled(OS.get_environment("SHOT_FILTER") != "")
 	GameState.next_site = "wreck"
 	w.dev_sail("wreck")
 	await wait(1.0)
@@ -425,71 +427,112 @@ func _wreck_shots() -> void:
 			w.player.equip(g as Gear)
 	var site := w.location as WreckSite
 	var wr := site.wreck
-	var d := site.diver
-	d.set_physics_process(false)
-	d.visible = false
+	for dv in site.divers:
+		(dv as HauntedDiver).set_physics_process(false)
+		(dv as HauntedDiver).visible = false
+	var d: HauntedDiver = site.divers[0]
 	var G := func(lp: Vector3) -> Vector3: return wr.to_global(lp)
-	# From the landing toward the wreck.
+	print("ship: ", wr.ship_name, " rooms ", wr.rooms.size())
+	# From the landing: the hull towering over the bell.
 	var bz := w.bell.global_position
-	look(bz + Vector3(3.0, 0.5, -6.0), G.call(Vector3(0, 6, 6)) - Vector3(0, 1.55, 0))
+	look(bz + Vector3(4.0, 0.5, -4.0), bz + Vector3(-6.0, 12.0, -24.0) - Vector3(0, 1.55, 0))
 	await frames(16)
-	await shot("80_wreck_from_landing")
-	# Overview from up off the starboard bow.
-	look(G.call(Vector3(-22, 18, 26)), G.call(Vector3(-2, 6, 0)) - Vector3(0, 1.55, 0))
+	await shot("80_liner_from_landing")
+	# Her bow, with the name.
+	look(G.call(Vector3(Wreck.X0 + 2.0, 12.0, Wreck.HB + 16.0)), G.call(Vector3(Wreck.X0 + 6.0, 12.5, Wreck.HB)) - Vector3(0, 1.55, 0))
 	await frames(16)
-	await shot("81_wreck_overview")
-	look(G.call(Vector3(30, 14, 18)), G.call(Vector3(14, 8, 0)) - Vector3(0, 1.55, 0))
+	await shot("81_bow_name")
+	look(G.call(Vector3(Wreck.X0 - 30.0, 22.0, 30.0)), G.call(Vector3(Wreck.X0 + 30.0, 10.0, 0.0)) - Vector3(0, 1.55, 0))
 	await frames(16)
-	await shot("81b_wreck_stern")
-	# The hull breach from outside.
-	look(G.call(Vector3(4.5, 0.6, 13.0)), G.call(Vector3(4.5, 2.4, 6.0)) - Vector3(0, 1.55, 0))
-	await frames(14)
-	await shot("82_hull_breach")
+	await shot("81b_bow_overview")
+	# Along the boat deck, funnels and davits.
+	var mx := (wr.deckhouse.x + wr.deckhouse.y) * 0.5
+	look(G.call(Vector3(wr.deckhouse.x - 14.0, Wreck.S2_TOP + 6.0, 16.0)), G.call(Vector3(mx, Wreck.S1_TOP, 0.0)) - Vector3(0, 1.55, 0))
+	await frames(16)
+	await shot("82_boat_deck")
+	# Stern with name + port.
+	look(G.call(Vector3(Wreck.X1 - 6.0, 11.0, Wreck.HB + 15.0)), G.call(Vector3(Wreck.X1 - 12.0, 11.5, Wreck.HB)) - Vector3(0, 1.55, 0))
+	await frames(16)
+	await shot("83_stern_name")
 	w.player.toggle_lamp()
-	# Inside the holds, lamp on.
-	look(G.call(Vector3(6.0, 0.6, 3.5)), G.call(Vector3(-8.0, 1.6, -1.0)) - Vector3(0, 1.55, 0))
-	await frames(14)
-	await shot("83_cargo_hold")
-	look(G.call(Vector3(11.5, 0.6, 4.6)), G.call(Vector3(19.0, 2.0, -2.0)) - Vector3(0, 1.55, 0))
-	await frames(14)
-	await shot("84_engine_room")
-	look(G.call(Vector3(11.0, 8.4, 0.0)), G.call(Vector3(24.0, 9.0, 0.0)) - Vector3(0, 1.55, 0))
-	await frames(14)
-	await shot("85_corridor")
-	look(G.call(Vector3(14.0, 11.3, 4.0)), G.call(Vector3(19.0, 12.0, -4.0)) - Vector3(0, 1.55, 0))
-	await frames(14)
-	await shot("86_captains_cabin")
-	look(G.call(Vector3(24.0, 14.3, -4.5)), G.call(Vector3(19.0, 15.6, 2.0)) - Vector3(0, 1.55, 0))
-	await frames(14)
-	await shot("87_bridge")
-	# The diver: searching (green) and aiming (red), seen from across the mess hall.
+	# Inside: find rooms by kind.
+	var want := ["corridor", "cabin", "atrium", "boiler", "engine", "dining", "cargo"]
+	var n := 84
+	for kind in want:
+		var ri := -1
+		for i in wr.rooms.size():
+			if wr.rooms[i]["kind"] == kind and not (wr.room_nodes[i] as Array).is_empty():
+				ri = i
+				break
+		if ri == -1:
+			continue
+		var b: AABB = wr.rooms[ri]["box"]
+		var a := Vector3(b.position.x + 0.9, b.position.y + 0.4, b.get_center().z)
+		var t := Vector3(b.end.x - 0.5, b.position.y + 1.2, b.get_center().z + (0.0 if b.size.z < 3.0 else 1.0))
+		if kind == "cabin":
+			a = Vector3(b.get_center().x, b.position.y + 0.4, b.get_center().z - signf(b.get_center().z) * (b.size.z * 0.5 - 0.6))
+			t = Vector3(b.get_center().x, b.position.y + 1.4, b.get_center().z + signf(b.get_center().z) * b.size.z * 0.5)
+		elif kind == "atrium":
+			a = Vector3(b.position.x + 1.0, b.position.y + 0.6, -6.5)
+			t = Vector3(b.end.x - 1.0, b.position.y + 3.5, 1.0)
+		look(G.call(a), G.call(t) - Vector3(0, 1.55, 0))
+		await frames(14)
+		await shot("%d_%s" % [n, kind])
+		n += 1
+	# The diver: walking (side), swimming, and aiming at you, in a corridor.
+	var cr := -1
+	for i in wr.rooms.size():
+		if wr.rooms[i]["kind"] == "corridor":
+			cr = i
+			break
+	var cb: AABB = wr.rooms[cr]["box"]
 	d.visible = true
-	d.global_position = G.call(Vector3(21.5, 9.2, -2.5))
-	d._yaw = wr.global_rotation.y - PI * 0.5
-	d._t = 1.0
-	d._animate(0.016)
-	look(G.call(Vector3(16.0, 8.4, -2.6)), d.global_position + Vector3(0, -0.9, 0))
-	await frames(16)
-	await shot("88_diver")
+	var dpos: Vector3 = G.call(Vector3(cb.position.x + 6.0, cb.position.y + 1.1, cb.get_center().z))
+	d.global_position = dpos
+	d._yaw = wr.global_rotation.y + PI * 0.5
+	d._vel = wr.global_transform.basis.x * -1.3
+	d._t = 0.5
+	for i in 40:
+		d._walk_ph += 0.12
+		d._animate(0.02)
+		d._vel = wr.global_transform.basis.x * -1.3
+	look(G.call(Vector3(cb.position.x + 1.0, cb.position.y + 0.3, cb.get_center().z)), dpos + Vector3(0, -1.1, 0))
+	await frames(12)
+	await shot("91_diver_walking")
+	d.state = HauntedDiver.S.HUNT
+	for i in 60:
+		d._vel = wr.global_transform.basis.x * -3.5
+		d._move_dir = d._vel.normalized()
+		d._animate(0.03)
+	await frames(6)
+	await shot("92_diver_swimming")
 	d.state = HauntedDiver.S.AIM
 	d._aim_point = w.player.camera.global_position
-	for i in 30:
+	d._vel = Vector3.ZERO
+	d._sees = true
+	for i in 40:
+		d._vel = Vector3.ZERO
 		d._animate(0.05)
 	await frames(6)
-	await shot("89_diver_aiming")
-	# Close-up.
-	look(d.global_position + (d.global_transform.basis * Vector3(0.4, 0, -2.2)) - Vector3(0, 1.3, 0), d.global_position + Vector3(0, -0.6, 0))
+	await shot("93_diver_aiming")
+	look(dpos + (d.global_transform.basis * Vector3(0.3, 0, -2.0)) - Vector3(0, 1.3, 0), dpos + Vector3(0, -0.5, 0))
+	d._aim_point = w.player.camera.global_position
+	for i in 20:
+		d._animate(0.05)
 	await frames(10)
-	await shot("89b_diver_close")
-	# Terminal.
+	await shot("94_diver_close")
+	# Scrap glinting in a dark room.
+	var it := ItemDB.create_item("pocket_watch", GameState.rng)
+	site.items_root.add_child(it)
+	it.global_position = G.call(Vector3(cb.get_center().x + 4.0, cb.position.y + 0.5, cb.get_center().z))
+	var it2 := ItemDB.create_item("brass_porthole", GameState.rng)
+	site.items_root.add_child(it2)
+	it2.global_position = G.call(Vector3(cb.get_center().x + 9.0, cb.position.y + 0.5, cb.get_center().z))
+	d.visible = false
 	w.player.toggle_lamp()
-	main.hud.visible = true
-	w.open_terminal()
-	await frames(4)
-	var term := main.hud._modal as TerminalUI
-	term._on_submit("sites")
-	await wait(1.0)
-	await shot("79_terminal_sites")
+	look(G.call(Vector3(cb.get_center().x - 2.0, cb.position.y + 0.4, cb.get_center().z)), G.call(Vector3(cb.get_center().x + 8.0, cb.position.y + 1.0, cb.get_center().z)) - Vector3(0, 1.55, 0))
+	await frames(30)
+	await shot("95_scrap_glint")
 
 
 func _filter_pair(name: String) -> void:
@@ -529,3 +572,44 @@ func _filter_shots() -> void:
 		await frames(20)
 		await _filter_pair("97_watch")
 		w.player.rig.force_watch = false
+
+
+## Scrap in the dark wreck, with and without the filter, plus the deck at 1080p for sharpness.
+func _scrapfilter_shots() -> void:
+	main.hud.visible = true
+	var bz := w.bell.global_position
+	look(bz + Vector3(-3.0, 0.0, -6.0), bz + Vector3(0, 0.5, 0))
+	await frames(20)
+	await _filter_pair("97_deck")
+	Dev.fast_bell = true
+	GameState.next_site = "wreck"
+	w.dev_sail("wreck")
+	await wait(1.0)
+	while w._busy or not (w.location is WreckSite):
+		await frames(5)
+	await frames(10)
+	w.dev_teleport("bell")
+	await frames(2)
+	w.bell._lever_use(w.player)
+	while w.bell.bell_state != DivingBell.BellState.BOTTOM:
+		await frames(4)
+	await frames(10)
+	var site := w.location as WreckSite
+	var wr := site.wreck
+	for dv in site.divers:
+		(dv as HauntedDiver).set_physics_process(false)
+		(dv as HauntedDiver).visible = false
+	var cr := -1
+	for i in wr.rooms.size():
+		if wr.rooms[i]["kind"] == "corridor":
+			cr = i
+			break
+	var cb: AABB = wr.rooms[cr]["box"]
+	for k in 3:
+		var it := ItemDB.create_item(["pocket_watch", "brass_porthole", "porcelain_doll"][k], GameState.rng)
+		site.items_root.add_child(it)
+		it.freeze = true
+		it.global_position = wr.to_global(Vector3(cb.position.x + 6.0 + k * 4.0, cb.position.y + 0.5, cb.get_center().z + (k - 1) * 0.5))
+	look(wr.to_global(Vector3(cb.position.x + 1.0, cb.position.y + 0.4, cb.get_center().z)), wr.to_global(Vector3(cb.position.x + 12.0, cb.position.y + 0.8, cb.get_center().z)) - Vector3(0, 1.55, 0))
+	await frames(30)
+	await _filter_pair("98_scrap_dark")
