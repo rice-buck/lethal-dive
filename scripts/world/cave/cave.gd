@@ -83,6 +83,36 @@ func seabed_at(x: float, z: float) -> float:
 	return seabed_h(x, z, n)
 
 
+func _make_cell_noise() -> FastNoiseLite:
+	var n := FastNoiseLite.new()
+	n.seed = _noise_seed + 17
+	n.noise_type = FastNoiseLite.TYPE_CELLULAR
+	n.frequency = 0.3
+	n.cellular_distance_function = FastNoiseLite.DISTANCE_EUCLIDEAN
+	n.cellular_return_type = FastNoiseLite.RETURN_DISTANCE
+	n.cellular_jitter = 0.9
+	n.fractal_type = FastNoiseLite.FRACTAL_NONE
+	return n
+
+
+func _make_ridge_noise() -> FastNoiseLite:
+	var n := FastNoiseLite.new()
+	n.seed = _noise_seed + 73
+	n.frequency = 0.21
+	n.fractal_type = FastNoiseLite.FRACTAL_RIDGED
+	n.fractal_octaves = 2
+	n.fractal_lacunarity = 2.3
+	return n
+
+
+func _make_strata_noise() -> FastNoiseLite:
+	var n := FastNoiseLite.new()
+	n.seed = _noise_seed + 41
+	n.frequency = 0.035
+	n.fractal_octaves = 1
+	return n
+
+
 func _make_noise() -> FastNoiseLite:
 	var n := FastNoiseLite.new()
 	n.seed = _noise_seed
@@ -456,6 +486,8 @@ func _gen_prims() -> void:
 		var h: float = p["h"]
 		var kind: String = p["kind"]
 		var amp := 0.45 if kind != "squeeze" and kind != "rift" else 0.08
+		if kind == "low":
+			amp = 0.25
 		if kind == "big" or kind == "shaft":
 			amp = 0.8
 		for s in pts.size() - 1:
@@ -564,8 +596,22 @@ func _chunk_task(ci: int) -> void:
 	var amps := PackedFloat32Array()
 	amps.resize(count)
 	var noise := _make_noise()
-	# Base: rock, or the seabed surface.
-	if ch.seabed:
+	var cell := _make_cell_noise()
+	var strata := _make_strata_noise()
+	var ridge := _make_ridge_noise()
+	# Base: rock, or the seabed surface. Any chunk around the hole that reaches up to the seabed
+	# uses the seabed (water above it), otherwise the top of the throat would be capped with a
+	# floating shell of rock.
+	var mid := o + Vector3.ONE * (S * VOX * 0.5)
+	var seabed_base := ch.seabed or (o.y + S * VOX > SEABED_Y - 6.0 and Vector2(mid.x, mid.z).distance_to(HOLE) < SEABED_R + 6.0)
+	var bed := PackedByteArray()
+	bed.resize(count)
+	# Inside a squeeze or rift the field may never be tighter than the passage itself, whatever
+	# rock relief a neighbouring chamber or passage brings with it.
+	var tight := PackedFloat32Array()
+	tight.resize(count)
+	tight.fill(INF)
+	if seabed_base:
 		for c in S:
 			for a in S:
 				var wx := o.x + a * VOX
@@ -575,6 +621,7 @@ func _chunk_task(ci: int) -> void:
 					var i := a + S * (b + S * c)
 					vals[i] = h - (o.y + b * VOX)
 					amps[i] = 0.5
+					bed[i] = 1
 	else:
 		vals.fill(ROCK)
 	# Carve every primitive that touches this chunk.
@@ -619,19 +666,46 @@ func _chunk_task(ci: int) -> void:
 						var qz := pz - ab.z * t
 						d = sqrt(qx * qx + qy * qy + qz * qz) - pc.x
 					var i := a + row
+					if amp < 0.2 and d < tight[i]:
+						tight[i] = d
 					var cur := vals[i]
 					if d < cur + SMOOTH:
 						if d < cur:
 							amps[i] = amp
+							bed[i] = 0
 						vals[i] = _smin(cur, d, SMOOTH)
-	# Rocky noise on the walls (only near the surface; far values can't change sign).
+	# Rock relief, only near the surface (far values can't change sign):
+	#  - big soft lumps (the old noise),
+	#  - blocky breakdown: cellular noise gives flat-ish facets meeting at hard creases,
+	#  - bedding planes: limestone is layered, so walls step in and out in horizontal beds,
+	#    with undercut ledges. How strongly varies from wall to wall.
+	# Tight passages (low amp) get almost none of it, so they stay passable.
 	for i in count:
 		var v := vals[i]
 		if v < 3.0 and v > -3.0:
 			var a := i % S
 			var b := (i / S) % S
 			var c := i / (S * S)
-			vals[i] = v + noise.get_noise_3d(o.x + a * VOX, (o.y + b * VOX) * 1.3, o.z + c * VOX) * amps[i]
+			var wx := o.x + a * VOX
+			var wy := o.y + b * VOX
+			var wz := o.z + c * VOX
+			var amp := amps[i]
+			var nv := noise.get_noise_3d(wx, wy * 1.3, wz) * amp
+			if bed[i] == 0 and amp < 0.2:
+				# Squeezes and rifts: jagged, but only ever cut outwards (never tighter).
+				nv -= (ridge.get_noise_3d(wx, wy * 1.2, wz) * 0.5 + 0.5) * 0.45 + (cell.get_noise_3d(wx, wy * 1.5, wz) * 0.5 + 0.5) * 0.25
+			elif bed[i] == 0:
+				var rk := clampf(amp, 0.08, 1.1)
+				# Knobs and ribs (ridged), and blocky facets (cellular). Biased a little towards
+				# water so the relief never narrows a passage much.
+				nv += (ridge.get_noise_3d(wx, wy * 1.2, wz) - 0.15) * rk * 0.75
+				nv += (cell.get_noise_3d(wx, wy * 1.5, wz) + 0.35) * rk * 0.45
+				var st := strata.get_noise_2d(wx, wz)
+				var strength := clampf(st * 1.6 + 0.55, 0.0, 1.0)
+				var f := fposmod(wy / 2.3 + st * 1.7, 1.0)
+				var prof := f / 0.22 if f < 0.22 else 1.0 - (f - 0.22) / 0.78
+				nv += (prof - 0.5) * rk * 0.85 * strength
+			vals[i] = minf(v + nv, tight[i]) if tight[i] < 0.0 else v + nv
 	ch.vals = vals
 	_mesh_chunk(ch, o)
 
@@ -783,36 +857,226 @@ func _commit_meshes() -> void:
 	body.collision_layer = Layers.WORLD
 	body.collision_mask = 0
 	add_child(body)
-	var mat := Shaders.cave_rock()
+	_rock_mat = Shaders.cave_rock()
 	for ch in chunks:
-		var c: CaveChunk = ch
-		if not c.has_surface:
+		_commit_chunk(ch)
+
+
+## Hand one chunk's mesh to the renderer and physics (replacing what it had, if anything).
+func _commit_chunk(c: CaveChunk) -> void:
+	if c.mi != null:
+		c.mi.queue_free()
+		c.mi = null
+	if c.cs != null:
+		c.cs.queue_free()
+		c.cs = null
+	if not c.has_surface:
+		return
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = c.verts
+	arr[Mesh.ARRAY_NORMAL] = c.normals
+	arr[Mesh.ARRAY_COLOR] = c.colors
+	arr[Mesh.ARRAY_INDEX] = c.indices
+	var m := ArrayMesh.new()
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	c.mi = MeshInstance3D.new()
+	c.mi.mesh = m
+	c.mi.material_override = _rock_mat
+	c.mi.visibility_range_end = 95.0
+	mesh_root.add_child(c.mi)
+	var shape := ConcavePolygonShape3D.new()
+	shape.set_faces(c.faces)
+	shape.backface_collision = true
+	c.cs = CollisionShape3D.new()
+	c.cs.shape = shape
+	body.add_child(c.cs)
+	# Free what the renderer/physics now own.
+	c.verts = PackedVector3Array()
+	c.normals = PackedVector3Array()
+	c.colors = PackedColorArray()
+	c.indices = PackedInt32Array()
+	c.faces = PackedVector3Array()
+
+
+# ================================================================== collapses: solid rock plugs
+
+var _rock_mat: ShaderMaterial
+var _remesh: Array = []            # chunks being re-meshed on worker threads
+var _remesh_gid := -1
+var _remesh_done: Callable
+
+
+## Where a plug of fallen rock would seal passage `pi` near `t`: a thick disc across the passage,
+## big enough that its whole rim is buried in solid rock (so there is no way round it), and not
+## touching any other passage or chamber. Returns {center, dir, r, half} or {} if nowhere fits.
+func plug_spot(pi: int, t: float) -> Dictionary:
+	var ps: Dictionary = passages[pi]
+	var base := maxf(float(ps["w"]), float(ps["h"]))
+	for k in 9:
+		var tt := clampf(t + [0.0, 0.07, -0.07, 0.14, -0.14, 0.21, -0.21, 0.28, -0.28][k], 0.12, 0.88)
+		var c := passage_point(pi, tt)
+		var dir := (passage_point(pi, tt + 0.03) - passage_point(pi, tt - 0.03)).normalized()
+		if dir.length() < 0.5:
 			continue
-		var arr := []
-		arr.resize(Mesh.ARRAY_MAX)
-		arr[Mesh.ARRAY_VERTEX] = c.verts
-		arr[Mesh.ARRAY_NORMAL] = c.normals
-		arr[Mesh.ARRAY_COLOR] = c.colors
-		arr[Mesh.ARRAY_INDEX] = c.indices
-		var m := ArrayMesh.new()
-		m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
-		var mi := MeshInstance3D.new()
-		mi.mesh = m
-		mi.material_override = mat
-		mi.visibility_range_end = 95.0
-		mesh_root.add_child(mi)
-		var shape := ConcavePolygonShape3D.new()
-		shape.set_faces(c.faces)
-		shape.backface_collision = true
-		var cs := CollisionShape3D.new()
-		cs.shape = shape
-		body.add_child(cs)
-		# Free what the renderer/physics now own.
-		c.verts = PackedVector3Array()
-		c.normals = PackedVector3Array()
-		c.colors = PackedColorArray()
-		c.indices = PackedInt32Array()
-		c.faces = PackedVector3Array()
+		if field(c) > -0.2:
+			continue
+		var r := base + 0.9
+		while r < base * 2.2 + 3.0:
+			if _ring_sealed(c, dir, r) and not _plug_hits_others(pi, c, r):
+				return {"center": c, "dir": dir, "r": r, "half": 1.3, "t": tt}
+			r += 0.5
+	return {}
+
+
+func _ring_sealed(c: Vector3, dir: Vector3, r: float) -> bool:
+	var u := dir.cross(Vector3.UP if absf(dir.y) < 0.9 else Vector3.RIGHT).normalized()
+	var v := dir.cross(u).normalized()
+	for ring in [r - 0.3, r + 0.3]:
+		for i in 28:
+			var a := TAU * float(i) / 28.0
+			for off in [-1.0, 0.0, 1.0]:
+				var q: Vector3 = c + (u * cos(a) + v * sin(a)) * float(ring) + dir * float(off)
+				if field(q) < 0.25:
+					return false
+	return true
+
+
+func _plug_hits_others(pi: int, c: Vector3, r: float) -> bool:
+	for i in chambers.size():
+		var ch: Dictionary = chambers[i]
+		var rr: Vector3 = ch["r"]
+		if (ch["pos"] as Vector3).distance_to(c) < r + maxf(rr.x, rr.z) * 0.6 + 1.0:
+			return true
+	for qi in passages.size():
+		if qi == pi:
+			continue
+		var pts: Array = passages[qi]["pts"]
+		var reach := r + maxf(float(passages[qi]["w"]), float(passages[qi]["h"])) + 0.8
+		for s in pts.size() - 1:
+			var a: Vector3 = pts[s]
+			var b: Vector3 = pts[s + 1]
+			if Geometry3D.get_closest_point_to_segment(c, a, b).distance_to(c) < reach:
+				return true
+	return false
+
+
+## Fill a disc of the passage with solid rock (the field itself changes, so the walls, collision,
+## olm navigation and everything else agree it's sealed), then re-mesh the chunks it touches on
+## worker threads. `done` is called on the main thread when the new rock is in place.
+func apply_plug(spot: Dictionary, done: Callable) -> void:
+	flush_remesh()
+	var c: Vector3 = spot["center"]
+	var dir: Vector3 = spot["dir"]
+	var r: float = spot["r"]
+	var half: float = spot["half"]
+	var cell := _make_cell_noise()
+	var reach := r + half + 1.5
+	var k0 := _chunk_key(c - Vector3.ONE * (reach + VOX))
+	var k1 := _chunk_key(c + Vector3.ONE * (reach + VOX))
+	var touched: Array = []
+	for cz in range(k0.z, k1.z + 1):
+		for cy in range(k0.y, k1.y + 1):
+			for cx in range(k0.x, k1.x + 1):
+				var ch: CaveChunk = chunk_map.get(Vector3i(cx, cy, cz))
+				if ch == null or ch.vals.is_empty():
+					continue
+				var o := ORIGIN + Vector3(ch.key * N - Vector3i.ONE) * VOX
+				var changed := false
+				var before := ch.vals.duplicate()     # (packed arrays are shared by reference)
+				var vals := ch.vals
+				for zz in S:
+					var wz := o.z + zz * VOX
+					if absf(wz - c.z) > reach:
+						continue
+					for yy in S:
+						var wy := o.y + yy * VOX
+						if absf(wy - c.y) > reach:
+							continue
+						for xx in S:
+							var wx := o.x + xx * VOX
+							var q := Vector3(wx, wy, wz) - c
+							var dl := q.length()
+							if dl > reach:
+								continue
+							# Rough, lumpy faces: a jumble of blocks, not a clean wall.
+							var lump := (cell.get_noise_3d(wx * 1.6, wy * 1.6, wz * 1.6) + 0.3) * 0.45
+							var d := minf(half - absf(q.dot(dir)) + lump, r - dl)
+							var i := xx + S * (yy + S * zz)
+							if d > vals[i]:
+								vals[i] = d
+								changed = true
+				if changed:
+					if not _plug_backup.has(ch.key):
+						_plug_backup[ch.key] = before
+					ch.vals = vals
+					touched.append(ch)
+	if touched.is_empty():
+		done.call()
+		return
+	_remesh = touched
+	_remesh_done = done
+	_remesh_gid = WorkerThreadPool.add_group_task(_remesh_task, touched.size(), -1, true, "Cave remesh")
+	set_process(true)
+
+
+func _remesh_task(i: int) -> void:
+	var ch: CaveChunk = _remesh[i]
+	ch.has_surface = false
+	ch.verts = PackedVector3Array()
+	ch.normals = PackedVector3Array()
+	ch.colors = PackedColorArray()
+	ch.indices = PackedInt32Array()
+	ch.faces = PackedVector3Array()
+	_mesh_chunk(ch, ORIGIN + Vector3(ch.key * N - Vector3i.ONE) * VOX)
+
+
+func _process(_delta: float) -> void:
+	if _remesh_gid == -1:
+		set_process(false)
+		return
+	if not WorkerThreadPool.is_group_task_completed(_remesh_gid):
+		return
+	WorkerThreadPool.wait_for_group_task_completion(_remesh_gid)
+	_remesh_gid = -1
+	for ch in _remesh:
+		_commit_chunk(ch)
+	_remesh = []
+	set_process(false)
+	if _remesh_done.is_valid():
+		_remesh_done.call()
+
+
+var _plug_backup := {}             # chunk key -> field values before any plug
+
+
+## Undo every plug (between dives): restore the original field and re-mesh those chunks.
+func clear_plugs() -> void:
+	flush_remesh()
+	if _plug_backup.is_empty():
+		return
+	var list: Array = []
+	for key in _plug_backup:
+		var ch: CaveChunk = chunk_map[key]
+		ch.vals = _plug_backup[key]
+		list.append(ch)
+	_plug_backup.clear()
+	_remesh = list
+	_remesh_done = Callable()
+	_remesh_gid = WorkerThreadPool.add_group_task(_remesh_task, list.size(), -1, true, "Cave remesh")
+	flush_remesh()
+
+
+## Finish any re-mesh in progress right now (tests; leaving the site).
+func flush_remesh() -> void:
+	if _remesh_gid != -1:
+		WorkerThreadPool.wait_for_group_task_completion(_remesh_gid)
+		_remesh_gid = -1
+		for ch in _remesh:
+			_commit_chunk(ch)
+		_remesh = []
+		if _remesh_done.is_valid():
+			_remesh_done.call()
 
 
 # ================================================================== queries
@@ -996,7 +1260,7 @@ func big_graph(min_size: float) -> Array:
 		var p: Vector3 = c["pos"]
 		if not is_open(p, 1.0):
 			p = Vector3(p.x, float(c["floor"]) + 1.6, p.z)
-		_bn_pos.append(p)
+		_bn_pos.append(_relax(p, 1.6))
 		_bn_edges.append([])
 		_bn_chamber.append(i)
 		_bn_passage.append(-1)
@@ -1008,7 +1272,7 @@ func big_graph(min_size: float) -> Array:
 		var pts: Array = ps["pts"]
 		var prev: int = ps["a"]
 		for s in range(1, pts.size() - 1):
-			_bn_pos.append(pts[s])
+			_bn_pos.append(_relax(pts[s], 1.4))
 			_bn_edges.append([])
 			_bn_chamber.append(-1)
 			_bn_passage.append(pi)
@@ -1018,7 +1282,92 @@ func big_graph(min_size: float) -> Array:
 			prev = n
 		(_bn_edges[prev] as Array).append([ps["b"], pi])
 		(_bn_edges[ps["b"]] as Array).append([prev, pi])
+	# Only keep legs an olm can actually swim straight along (the rock relief can pinch a passage
+	# that is wide on paper). A leg that's too tight gets a relaxed midpoint; if that doesn't
+	# help either, the leg is dropped.
+	for a in _bn_pos.size():
+		var keep: Array = []
+		for e in _bn_edges[a]:
+			var b: int = e[0]
+			if clear_line(_bn_pos[a], _bn_pos[b], BIG_CLEAR):
+				keep.append(e)
+			else:
+				var mid := _relax(((_bn_pos[a] as Vector3) + (_bn_pos[b] as Vector3)) * 0.5, 1.4)
+				if clear_line(_bn_pos[a], mid, BIG_CLEAR) and clear_line(mid, _bn_pos[b], BIG_CLEAR):
+					# Insert the midpoint node once (shared by both directions).
+					var key := "%d_%d" % [mini(a, b), maxi(a, b)]
+					var m: int = _bn_mid.get(key, -1)
+					if m == -1:
+						_bn_pos.append(mid)
+						_bn_edges.append([])
+						_bn_chamber.append(-1)
+						_bn_passage.append(e[1])
+						m = _bn_pos.size() - 1
+						_bn_mid[key] = m
+					keep.append([m, e[1]])
+					(_bn_edges[m] as Array).append([a, e[1]])
+		_bn_edges[a] = keep
 	return [_bn_pos, _bn_edges, _bn_chamber, _bn_passage]
+
+
+const BIG_CLEAR := 1.0
+var _tight_grid := {}
+
+
+## Is this point inside a squeeze or rift (places too tight for an olm, however the rock relief
+## turned out)? Spatial hash of their centre lines, built on first use.
+func in_tight(p: Vector3) -> bool:
+	if _tight_grid.is_empty():
+		_tight_grid["built"] = true
+		for ps in passages:
+			if ps["kind"] != "squeeze" and ps["kind"] != "rift":
+				continue
+			var pts: Array = ps["pts"]
+			var r := maxf(float(ps["w"]), 1.0) + 0.9
+			var s0 := 1 if ps["kind"] == "squeeze" and pts.size() > 3 else 0
+			var s1 := pts.size() - 2 if ps["kind"] == "squeeze" and pts.size() > 3 else pts.size() - 1
+			for sg in range(s0, s1):
+				var a: Vector3 = pts[sg]
+				var b: Vector3 = pts[sg + 1]
+				var n := int(a.distance_to(b) / 0.5) + 1
+				for k in n + 1:
+					var q := a.lerp(b, float(k) / n)
+					var key := Vector3i(floori(q.x / 4.0), floori(q.y / 4.0), floori(q.z / 4.0))
+					if not _tight_grid.has(key):
+						_tight_grid[key] = []
+					(_tight_grid[key] as Array).append([q, r])
+	var k0 := Vector3i(floori(p.x / 4.0), floori(p.y / 4.0), floori(p.z / 4.0))
+	for x in range(k0.x - 1, k0.x + 2):
+		for y in range(k0.y - 1, k0.y + 2):
+			for z in range(k0.z - 1, k0.z + 2):
+				var cell: Array = _tight_grid.get(Vector3i(x, y, z), [])
+				for e in cell:
+					if p.distance_to(e[0]) < float(e[1]):
+						return true
+	return false
+var _bn_mid := {}
+
+
+## Nudge a point away from the walls until it has `want` metres of water around it (or as close
+## as the space allows).
+func _relax(p: Vector3, want: float) -> Vector3:
+	var q := p
+	for k in 8:
+		var f := field(q)
+		if f < -want:
+			break
+		q -= gradient(q) * (f + want) * 0.6
+	return q if field(q) < field(p) else p
+
+
+## Is a straight swim from a to b clear by `clearance` all the way?
+func clear_line(a: Vector3, b: Vector3, clearance: float) -> bool:
+	var d := a.distance_to(b)
+	var n := int(d / 0.5) + 1
+	for i in n + 1:
+		if field(a.lerp(b, float(i) / n)) > -clearance:
+			return false
+	return true
 
 
 func big_path(from: int, to: int) -> Array:
@@ -1056,16 +1405,25 @@ func big_path(from: int, to: int) -> Array:
 	return []
 
 
-## Closest big-graph node to a point (prefers the chamber/passage the point is in).
+## Closest big-graph node that can be swum to in a straight line from `p` (falls back to the
+## plain closest one).
 func big_nearest(p: Vector3) -> int:
-	var ch := chamber_at(p)
-	if ch != -1:
-		return ch
+	var cand: Array = []
+	for i in _bn_pos.size():
+		var d := (_bn_pos[i] as Vector3).distance_squared_to(p)
+		if d < 900.0 and not (_bn_edges[i] as Array).is_empty():
+			cand.append([d, i])
+	cand.sort_custom(func(x, y): return x[0] < y[0])
+	for k in mini(cand.size(), 10):
+		if clear_line(p, _bn_pos[cand[k][1]], 0.6):
+			return cand[k][1]
+	if not cand.is_empty():
+		return cand[0][1]
 	var best := -1
 	var bd := INF
 	for i in _bn_pos.size():
-		var d := (_bn_pos[i] as Vector3).distance_squared_to(p)
-		if d < bd:
-			bd = d
+		var d2 := (_bn_pos[i] as Vector3).distance_squared_to(p)
+		if d2 < bd:
+			bd = d2
 			best = i
 	return best

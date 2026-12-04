@@ -26,6 +26,8 @@ var _threads: Array = []         # [Transform3D, Color]
 var _mats: Array = []
 var _body: StaticBody3D
 var _k: MeshKit                  # bones, boulders, lines, sign
+var _scree: Array = [[], [], []]    # three rock shapes: [Transform3D, Color]
+var _old_rope := Rope.Mesher.new()
 var _route := {}                 # Vector3i cell -> Array of samples along every passage
 
 
@@ -44,6 +46,7 @@ func build(s: CaveSite, c: Cave, sd: int) -> void:
 		_dress_chamber(i)
 	for pi in cave.passages.size():
 		_dress_passage(pi)
+	_scatter_scree()
 	_pick_traps()
 	_pick_anglers()
 	_old_lines()
@@ -88,6 +91,47 @@ func _blocks_route(c: Vector3, r: float, y0: float, y1: float) -> bool:
 					if q.y > y0 - 1.0 and q.y < y1 + 1.0 and Vector2(q.x - c.x, q.z - c.z).length() < reach:
 						return true
 	return false
+
+
+## Broken rock on every floor: chips, cobbles and the odd bigger block, half sunk in the silt.
+## (Visual only, no collision, so they never block anything.)
+func _scatter_scree() -> void:
+	for ci in cave.chambers.size():
+		var c: Dictionary = cave.chambers[ci]
+		var cp: Vector3 = c["pos"]
+		var r: Vector3 = c["r"]
+		var n := int(clampf(r.x * r.z * 0.55, 10.0, 160.0))
+		for i in n:
+			var p := Vector3(cp.x + rng.randf_range(-0.95, 0.95) * r.x, cp.y, cp.z + rng.randf_range(-0.95, 0.95) * r.z)
+			_drop_scree(p, rng.randf_range(0.06, 0.32) * (2.4 if rng.randf() < 0.08 else 1.0), not _bell_clear(p))
+	for pi in cave.passages.size():
+		var ps: Dictionary = cave.passages[pi]
+		if ps["kind"] == "squeeze":
+			continue
+		var l: float = ps["len"]
+		var steps := int(l / 1.6)
+		for k in steps:
+			var q := cave.passage_point(pi, (float(k) + rng.randf()) / maxf(float(steps), 1.0))
+			var side := Vector3(rng.randf_range(-1, 1), 0, rng.randf_range(-1, 1)) * float(ps["w"]) * 0.7
+			_drop_scree(q + side, rng.randf_range(0.05, 0.22), false)
+
+
+func _drop_scree(p: Vector3, sz: float, small_only: bool) -> void:
+	if not cave.is_open(p, 0.3):
+		return
+	var d := cave.trace(p, Vector3.DOWN, 25.0)
+	if d >= 25.0:
+		return
+	var f := p + Vector3.DOWN * d
+	if small_only:
+		sz = minf(sz, 0.12)
+	var g := cave.gradient(f + Vector3.UP * 0.2)
+	if -g.y < 0.55:
+		return     # too steep to hold rubble
+	var b := Basis(Vector3(rng.randf() - 0.5, rng.randf() - 0.5, rng.randf() - 0.5).normalized(), rng.randf() * TAU)
+	b = b.scaled(Vector3(sz, sz * rng.randf_range(0.5, 0.9), sz * rng.randf_range(0.7, 1.2)))
+	var g2 := rng.randf_range(0.62, 0.9)
+	_scree[rng.randi() % 3].append([Transform3D(b, f + Vector3.UP * sz * 0.15), Color(g2, g2, g2)])
 
 
 func _bell_clear(p: Vector3) -> bool:
@@ -411,21 +455,27 @@ func _old_lines() -> void:
 			continue
 		lines.append(ties)
 		var since_arrow := 0.0
+		var dirty := white.lerp(Color(0.55, 0.45, 0.3), rng.randf_range(0.3, 0.7))
 		for i in ties.size() - 1:
 			var a: Vector3 = ties[i]
 			var b: Vector3 = ties[i + 1]
+			_k.sphere(0.035, Transform3D(Basis(), a), Color(0.3, 0.25, 0.2), 3, 4)   # tie-off knot
+			var curve: PackedVector3Array
 			if rng.randf() < 0.1 and i > 2:
-				continue      # broken here
-			var mid := (a + b) * 0.5 + Vector3.DOWN * a.distance_to(b) * 0.06
-			_k.rod(a, mid, 0.012, 0.012, white, 4, false)
-			_k.rod(mid, b, 0.012, 0.012, white, 4, false)
-			_k.sphere(0.035, Transform3D(Basis(), a), Color(0.3, 0.25, 0.2), 3, 4)   # tie-off
-			since_arrow += a.distance_to(b)
-			if since_arrow > 14.0:
-				since_arrow = 0.0
-				# Line arrow (points back towards the entrance).
-				var back := (a - b).normalized()
-				_k.cylinder(0.07, 0.0, 0.16, Transform3D(MeshKit.basis_y(back), (a + mid) * 0.5), Color(0.75, 0.5, 0.1), 6)
+				# Broken here: a frayed end trails from the tie-off and lies on the floor.
+				var reach := minf(a.distance_to(b) * 0.45, 3.0)
+				curve = Rope.hang(a, a + (b - a).normalized() * reach, 0.0, cave, true, 80)
+			else:
+				# Old line goes slack over the years: it sags and drapes over the rock.
+				curve = Rope.hang(a, b, rng.randf_range(0.02, 0.09), cave, false, 70)
+			_old_rope.add(curve, 0.012, dirty, 4, 0.6)
+			for j in range(1, curve.size()):
+				since_arrow += curve[j].distance_to(curve[j - 1])
+				if since_arrow > 14.0:
+					since_arrow = 0.0
+					# Line arrow (points back towards the entrance).
+					var back := (curve[j - 1] - curve[j]).normalized()
+					_k.cylinder(0.07, 0.0, 0.16, Transform3D(MeshKit.basis_y(back).scaled(Vector3(1.0, 1.0, 0.3)), curve[j]), Color(0.75, 0.5, 0.1), 3)
 		var last: Vector3 = ties[ties.size() - 1]
 		skeleton_spots.append(last)
 		_skeleton(last)
@@ -483,28 +533,104 @@ func _entrance_sign() -> void:
 	var toward := (center - mouth)
 	toward.y = 0.0
 	toward = toward.normalized()
-	var spot := mouth + toward * 4.0
-	spot.x += toward.z * 2.5
-	spot.z -= toward.x * 2.5
-	if not cave.is_open(spot, 0.4):
+	# Beside the mouth of the main passage, out where you'll see it, clear of the bell.
+	var spot := Vector3.INF
+	var side := Vector3(toward.z, 0, -toward.x)
+	for d in [2.0, 3.0, 4.0, 1.0, 5.0, 6.0]:
+		for sd in [2.2, -2.2, 3.2, -3.2, 1.4, -1.4]:
+			var tryp: Vector3 = mouth + toward * float(d) + side * float(sd)
+			if cave.is_open(tryp, 0.6) and Vector2(tryp.x, tryp.z).distance_to(Cave.HOLE) > 7.5:
+				spot = tryp
+				break
+		if spot != Vector3.INF:
+			break
+	if spot == Vector3.INF:
+		# Anywhere open on the cavern floor, 8-14 m out from the bell, facing the middle.
+		for k in 40:
+			var a := float(k) * 2.399
+			var rr := 8.0 + float(k % 7)
+			var tryp := Vector3(Cave.HOLE.x + cos(a) * rr, center.y, Cave.HOLE.y + sin(a) * rr)
+			if cave.is_open(tryp, 0.8):
+				spot = tryp
+				toward = Vector3(Cave.HOLE.x - tryp.x, 0, Cave.HOLE.y - tryp.z).normalized()
+				break
+	if spot == Vector3.INF:
 		return
 	var flo := spot + Vector3.DOWN * cave.trace(spot, Vector3.DOWN, 10.0)
 	var yaw := atan2(toward.x, toward.z)
-	var b := Basis(Vector3.UP, yaw)
-	_k.rod(flo, flo + Vector3.UP * 1.5, 0.04, 0.04, Color(0.35, 0.3, 0.25), 6)
-	_k.box(Vector3(1.0, 0.7, 0.03), Transform3D(b, flo + Vector3.UP * 1.65), Color(0.6, 0.55, 0.45))
-	var l := Label3D.new()
-	l.name = "Sign"
-	l.text = "STOP\nPREVENT YOUR DEATH!\nGO NO FARTHER\nWITHOUT A GUIDELINE"
-	l.font_size = 44
-	l.pixel_size = 0.0035
-	l.modulate = Color(0.55, 0.12, 0.08)
-	l.outline_size = 0
-	l.shaded = true
-	l.double_sided = false
-	l.position = flo + Vector3.UP * 1.65 + b * Vector3(0, 0, 0.02)
-	l.rotation = Vector3(0, yaw, 0)
-	add_child(l)
+	add_child(build_warning_sign(flo, yaw, rng.randi()))
+
+
+## The classic cave-diving warning sign: an enamelled steel plate (white, red border, skull and
+## crossbones, rust bleeding from the bolts) on two galvanised posts driven into the silt, leaning
+## a little. The lettering is sized to fit inside the plate's border.
+static func build_warning_sign(flo: Vector3, yaw: float, sd: int) -> Node3D:
+	var r := RandomNumberGenerator.new()
+	r.seed = sd
+	var root := Node3D.new()
+	root.name = "Sign"
+	root.position = flo
+	root.rotation = Vector3(0, yaw, 0)
+	var lean := Node3D.new()
+	lean.rotation = Vector3(deg_to_rad(r.randf_range(-6.0, -2.0)), 0, deg_to_rad(r.randf_range(-4.0, 4.0)))
+	root.add_child(lean)
+	const W := 1.3
+	const H := 1.0
+	var top := 1.95
+	var k := MeshKit.new()
+	var steel := Color(0.5, 0.5, 0.48)
+	for sx in [-0.5, 0.5]:
+		var x := float(sx) * W * 0.8
+		k.rod(Vector3(x, -0.35, -0.03), Vector3(x, top - 0.05, -0.03), 0.028, 0.028, steel, 8)
+		k.cylinder(0.034, 0.034, 0.03, Transform3D(Basis(), Vector3(x, top - 0.05, -0.03)), steel.darkened(0.2), 8)
+		# Silt and a few stones heaped round the foot.
+		for st in 4:
+			k.rock(r.randf_range(0.06, 0.13), Transform3D(Basis(), Vector3(x + r.randf_range(-0.18, 0.18), 0.0, r.randf_range(-0.18, 0.12))), Color(0.42, 0.4, 0.35), r.randi(), 3, 5, 0.4)
+	# Back of the plate (bare steel) and the clamp bands round the posts.
+	k.box(Vector3(W, H, 0.012), Transform3D(Basis(), Vector3(0, top - H * 0.5, -0.008)), Color(0.38, 0.36, 0.33))
+	for sx2 in [-0.5, 0.5]:
+		for yy in [top - 0.12, top - H + 0.12]:
+			k.box(Vector3(0.09, 0.05, 0.06), Transform3D(Basis(), Vector3(float(sx2) * W * 0.8, float(yy), -0.03)), steel.darkened(0.3))
+	var mi := MeshInstance3D.new()
+	mi.mesh = k.commit()
+	var m := StandardMaterial3D.new()
+	m.vertex_color_use_as_albedo = true
+	m.roughness = 0.55
+	m.metallic = 0.4
+	mi.material_override = m
+	lean.add_child(mi)
+	# The enamel face (drawn by a shader: border, skull, rust, grime).
+	var face := MeshInstance3D.new()
+	var qm := QuadMesh.new()
+	qm.size = Vector2(W, H)
+	face.mesh = qm
+	face.position = Vector3(0, top - H * 0.5, 0.0)
+	face.material_override = Shaders.warning_sign()
+	lean.add_child(face)
+	# Lettering, each line fitted to the space inside the border.
+	var lines := [["STOP", Color(0.72, 0.08, 0.06), 0.17, top - 0.33],
+		["PREVENT YOUR DEATH!", Color(0.08, 0.07, 0.07), 0.12, top - 0.53],
+		["GO NO FARTHER", Color(0.72, 0.08, 0.06), 0.12, top - 0.69],
+		["WITHOUT TRAINING AND A GUIDELINE", Color(0.12, 0.11, 0.1), 0.07, top - 0.84]]
+	for ln in lines:
+		var l := Label3D.new()
+		l.text = ln[0]
+		l.modulate = ln[1]
+		l.outline_size = 0
+		l.font_size = 64
+		l.shaded = true
+		l.double_sided = false
+		l.alpha_cut = Label3D.ALPHA_CUT_DISCARD
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		var font: Font = ThemeDB.fallback_font
+		var sz := font.get_string_size(l.text, HORIZONTAL_ALIGNMENT_LEFT, -1, l.font_size)
+		var max_w := W * 0.8
+		var max_h: float = ln[2]
+		l.pixel_size = minf(max_w / maxf(sz.x, 1.0), max_h / maxf(sz.y, 1.0))
+		l.position = Vector3(0, float(ln[3]), 0.006)
+		lean.add_child(l)
+	return root
 
 
 # ------------------------------------------------------------------ air bells, life
@@ -625,25 +751,38 @@ static func _mat_mesh() -> ArrayMesh:
 	return k.commit()
 
 
+## Instances are bucketed into 24 m cells, one MultiMesh each, so far-off ones are culled
+## (a single cave-wide MultiMesh would always be drawn whole).
 func _multi(list: Array, mesh: Mesh, mat: Material, range_end: float, nm: String) -> void:
 	if list.is_empty():
 		return
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.use_colors = true
-	mm.mesh = mesh
-	mm.instance_count = list.size()
-	for i in list.size():
-		var e: Array = list[i]
-		mm.set_instance_transform(i, e[0])
-		mm.set_instance_color(i, e[1])
-	var mmi := MultiMeshInstance3D.new()
-	mmi.name = nm
-	mmi.multimesh = mm
-	mmi.material_override = mat
-	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	mmi.visibility_range_end = range_end
-	add_child(mmi)
+	var cells := {}
+	for e in list:
+		var o: Vector3 = (e[0] as Transform3D).origin
+		var key := Vector3i(floori(o.x / 24.0), floori(o.y / 24.0), floori(o.z / 24.0))
+		if not cells.has(key):
+			cells[key] = []
+		(cells[key] as Array).append(e)
+	var holder := Node3D.new()
+	holder.name = nm
+	add_child(holder)
+	for key in cells:
+		var part: Array = cells[key]
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_colors = true
+		mm.mesh = mesh
+		mm.instance_count = part.size()
+		for i in part.size():
+			var e2: Array = part[i]
+			mm.set_instance_transform(i, e2[0])
+			mm.set_instance_color(i, e2[1])
+		var mmi := MultiMeshInstance3D.new()
+		mmi.multimesh = mm
+		mmi.material_override = mat
+		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mmi.visibility_range_end = range_end
+		holder.add_child(mmi)
 
 
 func _commit() -> void:
@@ -655,6 +794,19 @@ func _commit() -> void:
 	_multi(_crystals, _crystal_mesh(), Shaders.crystal(), 60.0, "Crystals")
 	_multi(_threads, _thread_mesh(), Shaders.biolum(), 50.0, "Glowworms")
 	_multi(_mats, _mat_mesh(), Shaders.biolum(), 50.0, "GlowMats")
+	var rockm := Shaders.cave_rock()
+	for v in 3:
+		var kr := MeshKit.new()
+		kr.rock(1.0, Transform3D.IDENTITY, Color.WHITE, 101 + v * 7, 4, 6, 0.45)
+		_multi(_scree[v], kr.commit(), rockm, 35.0, "Scree%d" % v)
+	var rm := _old_rope.commit()
+	if rm != null:
+		var rmi := MeshInstance3D.new()
+		rmi.name = "OldLines"
+		rmi.mesh = rm
+		rmi.material_override = Shaders.rope(0.0)
+		rmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(rmi)
 	var mi := MeshInstance3D.new()
 	mi.name = "Remains"
 	mi.mesh = _k.commit()

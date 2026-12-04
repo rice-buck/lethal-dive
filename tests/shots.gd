@@ -663,7 +663,7 @@ func _cave_shots() -> void:
 		if sign_p != null:
 			var sp := (sign_p as Node3D).global_position
 			var fwd := (sign_p as Node3D).global_basis.z
-			look(sp + fwd * 4.5 - Vector3(0, 1.4, 0), sp - Vector3(0, 1.55, 0))
+			look(sp + fwd * 3.0 + Vector3(0, 0.1, 0), sp + Vector3(0, 1.45 - 1.55, 0))
 			await frames(16)
 			await shot("101b_sign")
 	w.player.toggle_lamp()
@@ -684,6 +684,41 @@ func _cave_shots() -> void:
 			await shot("%d_passage_%s" % [n, kind])
 			break
 		n += 1
+	# Close look at the rock: a wall at arm's length, then a lit room (a flare's worth of light).
+	if want.call("13"):
+		var picked := 0
+		for ci in cave.chambers.size():
+			var cc: Dictionary = cave.chambers[ci]
+			if cc["size"] != "medium" or (cc["pos"] as Vector3).y > -55.0 or cc["air"]:
+				continue
+			var cp: Vector3 = cc["pos"]
+			var dirw := Vector3(cos(float(ci)), 0, sin(float(ci)))
+			var dw := cave.trace(cp, dirw, 30.0)
+			var wall := cp + dirw * dw
+			var side := dirw.cross(Vector3.UP)
+			var eye := wall - dirw * 2.6 + side * 1.4
+			if not cave.is_open(eye, 0.5):
+				continue
+			look(eye - Vector3(0, 1.55, 0), wall + side * -0.6 - Vector3(0, 1.75, 0))
+			await frames(12)
+			await shot("130_wall_%d" % picked)
+			var fl := OmniLight3D.new()
+			fl.light_color = Color(1.0, 0.55, 0.4)
+			fl.light_energy = 2.5
+			fl.omni_range = 22.0
+			site.add_child(fl)
+			fl.global_position = cp + Vector3(0, -0.5, 0)
+			var r: Vector3 = cc["r"]
+			var eye2 := cp - dirw * r.x * 0.8 + Vector3(0, 0.5, 0)
+			if not cave.is_open(eye2, 0.5):
+				eye2 = cp - dirw * 1.5
+			look(eye2 - Vector3(0, 1.55, 0), cp + dirw * 3.0 - Vector3(0, 1.8, 0))
+			await frames(12)
+			await shot("131_room_lit_%d" % picked)
+			fl.queue_free()
+			picked += 1
+			if picked >= 2:
+				break
 	# Rooms by flavour.
 	var rooms := {"108_big_room": func(c: Dictionary) -> bool: return c["size"] == "huge" or c["size"] == "big",
 		"109_small_room": func(c: Dictionary) -> bool: return c["size"] == "small" and c["theme"] == "" and c["depth"] > 3,

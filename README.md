@@ -232,7 +232,8 @@ Cave-only scrap: **Geode**, **Ammonite Fossil**, **Gold Nugget**, **Old Dive Lig
   goes stale. Your breath fogs in there.
 - **Collapses:** now and then a passage comes down: behind you as you leave it, or in front of you as you
   head for it. It's a redirection, not a trap: a passage only collapses if every room can still be reached
-  another way, so there's always another route back. A few per dive at most, never in the first 40 s.
+  another way, so there's always another route back. When it comes down it's sealed solid, wall to wall:
+  no squeezing past. A few per dive at most, never in the first 40 s; the cave settles between dives.
 - **Loose stalactites:** a few of the big ones hang by a thread. Listen for **grit trickling** and
   pebbles ticking, look for the hairline crack at the root. Swim under one and it cracks, shakes for
   a second and drops (40 damage). Move sideways.

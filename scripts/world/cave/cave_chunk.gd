@@ -15,3 +15,6 @@ var colors := PackedColorArray()
 var indices := PackedInt32Array()
 var faces := PackedVector3Array()   # triangle soup for collision
 var has_surface := false
+# Scene nodes (so a chunk can be re-meshed when a passage collapses)
+var mi: MeshInstance3D
+var cs: CollisionShape3D

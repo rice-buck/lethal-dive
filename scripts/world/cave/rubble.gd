@@ -1,37 +1,48 @@
 class_name Rubble
 extends Node3D
-## A passage collapse: boulders drop from the roof over about a second, with a cloud of dust and a
-## rumble, and end up plugging the passage completely (a sphere of collision wider than the tunnel).
-## The cave layout guarantees there's always another way round (Cave.connected_without).
+## A passage collapse. Boulders drop from the roof over about a second with stones, a cloud of dust
+## and a rumble; then the passage is filled with solid rock for good (Cave.apply_plug changes the
+## distance field itself, so the walls, collision and the olms' navigation all agree it's sealed).
+## Until the new rock is meshed a temporary cylinder blocks it. The broken boulders stay heaped
+## against both faces of the plug. The cave layout guarantees there's always another way round
+## (Cave.connected_without), and the plug is placed so its rim is buried in rock all round.
 
 var radius := 2.0
 var passage := -1
+var spot := {}
+var sealed := false
+var _cave: Cave
+var _temp: StaticBody3D
 var _rocks: Array = []           # [MeshInstance3D, final position, start delay]
 var _t := 0.0
 var _done := false
 
 
-func build(site: Node3D, cave: Cave, pi: int, t: float, sd: int) -> void:
+func build(site: Node3D, cave: Cave, pi: int, spot_: Dictionary, sd: int) -> void:
 	name = "Rubble"
 	passage = pi
+	spot = spot_
+	_cave = cave
 	var rng := RandomNumberGenerator.new()
 	rng.seed = sd
-	var ps: Dictionary = cave.passages[pi]
-	var at := cave.passage_point(pi, t)
-	var ahead := cave.passage_point(pi, minf(t + 0.05, 1.0)) - cave.passage_point(pi, maxf(t - 0.05, 0.0))
-	var along := ahead.normalized() if ahead.length() > 0.01 else Vector3.FORWARD
-	radius = maxf(float(ps["w"]), float(ps["h"])) + 0.6
+	var at: Vector3 = spot["center"]
+	var along: Vector3 = spot["dir"]
+	var half: float = spot["half"]
+	radius = spot["r"]
 	global_position = at
-	# Collision: a plug wider than the passage, so nothing gets through.
-	var body := StaticBody3D.new()
-	body.collision_layer = Layers.WORLD
-	body.collision_mask = 0
-	add_child(body)
-	var sh := SphereShape3D.new()
+	# Collision until the rock is in place: a thick disc across the whole passage.
+	_temp = StaticBody3D.new()
+	_temp.collision_layer = Layers.WORLD
+	_temp.collision_mask = 0
+	add_child(_temp)
+	var sh := CylinderShape3D.new()
 	sh.radius = radius
+	sh.height = half * 2.0
 	var cs := CollisionShape3D.new()
 	cs.shape = sh
-	body.add_child(cs)
+	cs.basis = MeshKit.basis_y(along)
+	_temp.add_child(cs)
+	var tw := (radius - 0.5)   # passage half-size, roughly
 	# Visual: a heap of broken rock filling the passage, a few big slabs on top.
 	var mat := Shaders.cave_rock()
 	var n := int(clampf(radius * 7.0, 10.0, 30.0))
@@ -42,9 +53,15 @@ func build(site: Node3D, cave: Cave, pi: int, t: float, sd: int) -> void:
 		var mi := MeshInstance3D.new()
 		mi.mesh = k.commit()
 		mi.material_override = mat
-		var dir := Vector3(rng.randf_range(-1, 1), rng.randf_range(-1, 1), rng.randf_range(-1, 1)).normalized()
-		dir -= along * dir.dot(along) * 0.6
-		var final := dir * rng.randf_range(0.0, radius * 0.85)
+		# Heaped against both faces of the plug, piled higher at the bottom (they fell).
+		var side := 1.0 if i % 2 == 0 else -1.0
+		var u := along.cross(Vector3.UP if absf(along.y) < 0.9 else Vector3.RIGHT).normalized()
+		var v := along.cross(u).normalized()
+		var a := rng.randf() * TAU
+		var rr := sqrt(rng.randf()) * tw * 0.9
+		var disc := u * cos(a) * rr + v * sin(a) * rr
+		disc.y = -absf(disc.y) * 0.7       # more of them low down
+		var final := disc + along * side * (half + rng.randf_range(0.0, 0.9) * (1.0 - rr / maxf(tw, 0.1)) + 0.1)
 		mi.position = final + Vector3.UP * rng.randf_range(2.0, 4.0)
 		mi.rotation = Vector3(rng.randf() * TAU, rng.randf() * TAU, rng.randf() * TAU)
 		mi.visible = false
@@ -107,11 +124,14 @@ func build(site: Node3D, cave: Cave, pi: int, t: float, sd: int) -> void:
 
 
 func _process(delta: float) -> void:
-	if _done:
+	if _done and sealed:
+		set_process(false)
 		return
 	_t += delta
 	var all := true
 	for e in _rocks:
+		if _done:
+			break
 		var mi: MeshInstance3D = e[0]
 		var final: Vector3 = e[1]
 		var start: float = e[2]
@@ -123,5 +143,22 @@ func _process(delta: float) -> void:
 		mi.position = mi.position.lerp(final, k * k)
 		if k < 1.0:
 			all = false
-	if all:
+	if all and not _done:
 		_done = true
+	# Once the boulders are down, turn the passage into solid rock (dust hides the swap).
+	if not sealed and _t > 1.3:
+		sealed = true
+		_cave.apply_plug(spot, _on_sealed)
+
+
+func _on_sealed() -> void:
+	if is_instance_valid(_temp):
+		_temp.queue_free()
+
+
+## Seal immediately (tests / dev).
+func seal_now() -> void:
+	if not sealed:
+		sealed = true
+		_cave.apply_plug(spot, _on_sealed)
+	_cave.flush_remesh()

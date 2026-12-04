@@ -115,8 +115,11 @@ func _process(delta: float) -> void:
 			_mesh.rotation = _mesh.rotation.lerp(Vector3.ZERO, delta * 4.0)
 			# Hit you? (the falling cone against your body)
 			var tip := global_position + Vector3.DOWN * length
-			var close := Geometry3D.get_closest_point_to_segment(pp, global_position, tip)
-			if close.distance_to(pp) < 0.75 and not p.dead:
+			# Cone axis against your body (feet to head).
+			var body_a := p.global_position + Vector3(0, 0.2, 0)
+			var body_b := p.global_position + Vector3(0, 1.6, 0)
+			var cl := Geometry3D.get_closest_points_between_segments(global_position, tip, body_a, body_b)
+			if (cl[0] as Vector3).distance_to(cl[1]) < 0.65 and not p.dead:
 				p.take_hit(Balance.STALACTITE_DAMAGE, "Speared by a falling stalactite", global_position)
 				Sfx.play_at("rock_fall", site, pp, 4.0, 1.4)
 				_shatter()

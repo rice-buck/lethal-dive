@@ -175,6 +175,7 @@ func start_dive() -> void:
 		c.queue_free()
 	for p in cave.passages:
 		p["collapsed"] = false
+	cave.clear_plugs()      # the cave "settles" between dives: last dive's collapses are gone
 	for c in guide_lines.get_children():
 		c.queue_free()
 	olms.clear()
@@ -249,10 +250,11 @@ func _update_region(p: Player) -> void:
 	_region = [ch, pa[0]]
 	if not _pending_collapse.is_empty():
 		var pc: Dictionary = _pending_collapse
-		var at := cave.passage_point(pc["passage"], pc["t"])
-		var ps0: Dictionary = cave.passages[pc["passage"]]
-		if at.distance_to(pos) > maxf(float(ps0["w"]), float(ps0["h"])) + 2.4:
-			_collapse(pc["passage"], pc["t"], pc["ahead"])
+		var spot0: Dictionary = pc["spot"]
+		var at: Vector3 = spot0["center"]
+		# Never on top of you: wait until you're clear of where the plug will be.
+		if at.distance_to(pos) > float(spot0["r"]) + 2.5:
+			_collapse(pc["passage"], pc["t"], pc["ahead"], spot0)
 			_pending_collapse = {}
 		return
 	if _collapses >= Balance.COLLAPSE_MAX or _collapse_cd > 0.0 or not Dev.monsters:
@@ -287,19 +289,28 @@ func _try_collapse(pi: int, t: float, ahead: bool) -> bool:
 		return false
 	if not cave.connected_without(pi):
 		return false
+	var spot := cave.plug_spot(pi, t)
+	if spot.is_empty():
+		return false
 	_collapse_cd = Balance.COLLAPSE_COOLDOWN
-	_pending_collapse = {"passage": pi, "t": t, "ahead": ahead}
+	_pending_collapse = {"passage": pi, "t": t, "ahead": ahead, "spot": spot}
 	return true
 
 
-func _collapse(pi: int, t: float, ahead: bool) -> void:
+## Bring passage `pi` down: rocks fall, then the passage is filled with solid rock for good (a
+## thick plug whose rim is buried in the walls all round, so there's no squeezing past it).
+func _collapse(pi: int, t: float, ahead: bool, spot: Dictionary = {}) -> bool:
+	if spot.is_empty():
+		spot = cave.plug_spot(pi, t)
+	if spot.is_empty():
+		return false
 	var ps: Dictionary = cave.passages[pi]
 	ps["collapsed"] = true
 	_collapses += 1
-	var at := cave.passage_point(pi, t)
+	var at: Vector3 = spot["center"]
 	var r: Rubble = Rubble.new()
 	rubble_root.add_child(r)
-	r.build(self, cave, pi, t, _layout.randi())
+	r.build(self, cave, pi, spot, _layout.randi())
 	world.noise_event(at, 40.0)
 	var p := world.player
 	var near := at.distance_to(p.global_position) < 18.0
@@ -309,6 +320,7 @@ func _collapse(pi: int, t: float, ahead: bool) -> void:
 	for o in olms:
 		if is_instance_valid(o):
 			(o as Olm).passage_closed(pi)
+	return true
 
 
 ## Dev: bring down the nearest passage that can safely go.
@@ -321,7 +333,7 @@ func dev_collapse_near() -> void:
 		if ps["collapsed"]:
 			continue
 		var d := cave.passage_point(pi, 0.5).distance_to(pos)
-		if d < bd and float(ps["len"]) >= 6.0 and cave.connected_without(pi):
+		if d < bd and float(ps["len"]) >= 6.0 and ps["kind"] != "shaft" and cave.connected_without(pi) and not cave.plug_spot(pi, 0.5).is_empty():
 			bd = d
 			best = pi
 	if best == -1:

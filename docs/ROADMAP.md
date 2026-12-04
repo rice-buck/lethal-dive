@@ -24,6 +24,23 @@ Each phase ends with something playable for feedback.
 
 | 6b. Wreck feedback | Titanic-size liner generated per visit (~400 rooms, 7 decks, Grand Staircase, boiler/engine rooms, holds), name welded on the hull, 3 divers rebuilt (skeleton + IK, walk/swim animations, notice, lead aiming, gun-butt charge), scanner removed and scrap glints/glows, sharper filter | ✅ built |
 
+## Phase 7b (after Rhys's first look at the caves)
+- Rock redesigned: the distance field now carries ridged knobs, blocky cellular facets and limestone bedding
+  ledges (squeezes only ever get cut wider); the rock shader adds faceted shading, pitted grain at three scales,
+  sparse long fractures, per-bed tones, laminations, iron streaks, manganese, flowstone and silt; floors get
+  scree. Formations lost the checker speckle.
+- Bug: a shell of rock floated over the blue hole (chunks above the seabed started as solid rock). Fixed.
+- Warning sign rebuilt: enamel plate with skull and crossbones, rust and grime, on two posts; lettering fitted
+  inside the border; placed clear of the bell.
+- Olm got stuck: its path graph is now checked against the real rock (legs too tight are bent round or dropped,
+  nodes nudged off walls), it picks roam goals it can actually reach, and a watchdog re-plans or slips it back
+  onto the graph; nosing at a gap it can't fit through, it gives up and searches.
+- Lines have physics: Verlet rope (Rope) that sags, drapes over rock and drifts in the current; the reel's line
+  swings live behind you; old lines sag, some are broken with a frayed end lying on the floor.
+- Collapses really block now: the passage is filled with solid rock in the distance field (thick plug whose rim
+  is checked buried in rock all round), chunks re-meshed on worker threads; tested with a flood fill. Plugs are
+  undone between dives.
+
 ## Feedback wanted after Phase 7
 - Getting lost: too easy, too hard? Did the old guidelines, glowworm grottos and your reel help? (map size:
   `Cave._gen_layout` target chamber count; reel: `REEL_LENGTH`)

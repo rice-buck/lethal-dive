@@ -51,6 +51,10 @@ var _gills: Array = []
 var _legs: Array = []
 var _jaw_mi: MeshInstance3D
 var _debug: Label3D
+var _on_graph := false            # steering along a checked graph leg (no squeeze test needed)
+var _stuck_t := 0.0
+var _stuck_ref := Vector3.ZERO
+var _blocked_t := 0.0             # pressing at a mouth it can't fit through
 
 
 func setup(w: World, s: CaveSite, c: Cave, half: Vector2, idx: int) -> void:
@@ -308,6 +312,7 @@ func _physics_process(delta: float) -> void:
 				_enter(S.ROAM)
 	if state != S.LUNGE:
 		_jaw = move_toward(_jaw, 0.0, delta * 2.0)
+	_watchdog(delta)
 	if state != S.LISTEN and state != S.SEARCH:
 		_head_sweep = move_toward(_head_sweep, 0.0, delta)
 	_update_body(delta)
@@ -406,16 +411,39 @@ func _clicks(delta: float, rate: float) -> void:
 
 func _pick_roam() -> void:
 	var nodes: Array = _graph[0]
+	var edges: Array = _graph[1]
 	var here := cave.big_nearest(global_position)
-	for tries in 12:
-		var g := _rng.randi() % nodes.size()
+	if here == -1:
+		return
+	# Everything reachable from here (collapsed passages don't count).
+	var seen := {here: true}
+	var q: Array = [here]
+	while not q.is_empty():
+		var c: int = q.pop_back()
+		for e in edges[c]:
+			if not seen.has(e[0]) and not cave.passages[e[1]]["collapsed"]:
+				seen[e[0]] = true
+				q.append(e[0])
+	var reach: Array = seen.keys()
+	var good: Array = []
+	var ok: Array = []
+	for g in reach:
 		var gp: Vector3 = nodes[g]
-		if g == here or not _in_half(gp) or gp.distance_to(global_position) > 60.0:
+		var d := gp.distance_to(global_position)
+		if g == here or d < 6.0 or d > 70.0:
 			continue
-		var path := cave.big_path(here, g)
-		if not path.is_empty():
-			_path = path
-			return
+		ok.append(g)
+		if _in_half(gp):
+			good.append(g)
+	var pick: Array = good if not good.is_empty() else ok
+	if pick.is_empty():
+		# Marooned on a scrap of graph: head for the nearest node it can swim to.
+		_path = [here]
+		return
+	var goal: int = pick[_rng.randi() % pick.size()]
+	_path = cave.big_path(here, goal)
+	if _path.is_empty():
+		_path = [here]
 
 
 func _go_to(p: Vector3) -> void:
@@ -436,7 +464,9 @@ func _follow(speed: float, delta: float) -> bool:
 		if _path[0] is Vector3 and not _direct_ok(tgt):
 			_path.pop_front()
 			continue
+		_on_graph = _path[0] is int
 		_steer(tgt, speed, delta)
+		_on_graph = false
 		return false
 	_speed = move_toward(_speed, 0.0, delta * 2.0)
 	return true
@@ -468,14 +498,20 @@ func _steer(tgt: Vector3, speed: float, delta: float) -> void:
 	global_position += _heading * _speed * delta
 	# Too big for tight spots: it won't push into anything narrower than its body (squeezes,
 	# rifts, low crawls). It slides along the narrowing instead, or stops at the mouth.
+	# (Graph legs are already checked wide enough, so this only applies off the graph.)
 	var tight := -Balance.OLM_MIN_PASSAGE * 0.95
 	var f1 := cave.field(global_position)
-	if f1 > tight and f1 > f0:
+	if not _on_graph and cave.in_tight(global_position) and not cave.in_tight(old):
+		# The mouth of a squeeze or rift: it can't go in, however wide this one happens to be.
+		global_position = old
+		_blocked_t += delta
+	elif not _on_graph and f1 > tight and f1 > f0:
 		var g := cave.gradient(global_position)
 		var step := global_position - old
 		global_position = old + (step - g * step.dot(g))
 		if cave.field(global_position) > maxf(f0, tight):
 			global_position = old
+			_blocked_t += delta
 	_clamp_to_water()
 
 
@@ -595,6 +631,48 @@ func on_speared(_dmg: float, _dir: Vector3) -> void:
 
 func passage_closed(_pi: int) -> void:
 	_path.clear()
+
+
+## Never let it get wedged. If it's trying to move but hasn't got anywhere for a couple of
+## seconds, re-plan from the nearest node it can reach; if that keeps failing, slip it back
+## onto the graph. If it's been nosing at a gap it can't fit through, it gives up and searches.
+func _watchdog(delta: float) -> void:
+	var trying := _speed > 0.3 or not _path.is_empty() or state == S.ROAM
+	if state == S.LISTEN or state == S.RECOVER or _pause > 0.0 or not trying:
+		_stuck_t = 0.0
+		_stuck_ref = global_position
+		return
+	if global_position.distance_to(_stuck_ref) > 0.8:
+		_stuck_t = 0.0
+		_blocked_t = 0.0
+		_stuck_ref = global_position
+		return
+	_stuck_t += delta
+	if _blocked_t > 3.0 and state == S.HUNT:
+		# It can't get at you. Let it linger at the gap for a moment, then go hunting elsewhere.
+		_blocked_t = 0.0
+		_enter(S.SEARCH)
+		_path.clear()
+		return
+	if _stuck_t > 2.5 and _stuck_t - delta <= 2.5:
+		_path.clear()
+		var n := cave.big_nearest(global_position)
+		if n != -1:
+			_path = [n]
+	elif _stuck_t > 6.0:
+		var n2 := cave.big_nearest(global_position)
+		if n2 != -1:
+			var to: Vector3 = _graph[0][n2]
+			global_position = global_position.move_toward(to, delta * 2.0)
+			_heading = _heading.slerp((to - global_position).normalized(), delta * 2.0).normalized()
+			if global_position.distance_to(to) < 0.5:
+				_stuck_t = 0.0
+				_path.clear()
+
+
+## How long has it been stuck (tests, inspector)?
+func stuck_time() -> float:
+	return _stuck_t
 
 
 func threat_to(p: Player) -> float:

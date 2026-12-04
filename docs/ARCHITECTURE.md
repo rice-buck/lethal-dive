@@ -52,6 +52,14 @@ on the GPU like the moray (own ShaderMaterial per olm). `Angler` is in group "fa
 it with ???). `Item.attention_fx()` is the shared mote effect (scrap and lures). `GuideReel` lays a `GuideLine`
 (rebuilt MeshKit mesh per tie-off + one live segment), ties off when the straight line would hit `Layers.WORLD`.
 
+Phase 7b: `Cave.plug_spot/apply_plug/clear_plugs` (collapses edit the field: max() with a thick disc + rubbly
+noise, back up the original chunk values, re-mesh touched chunks via `WorkerThreadPool`, `_commit_chunk` swaps
+each chunk's MeshInstance + CollisionShape). `Cave.clear_line`, `_relax`, validated `big_graph` legs, `big_nearest`
+only returns nodes reachable in a straight swim. `Rope` (world/rope.gd): `Rope.hang` (settle a line offline),
+`Rope.Live` (per-frame Verlet between two ends), `Rope.Mesher` (twisted tube, COLOR.a = sway weight) +
+`Shaders.rope`. `CaveDecor._multi` buckets MultiMesh instances into 24 m cells so they cull.
+`CaveDecor.build_warning_sign` + `Shaders.warning_sign`.
+
 Screen filter: `ScreenFilter` (ui/screen_filter.gd, CanvasLayer 2 created by main.gd: BackBufferCopy +
 full-screen `Shaders.screen_retro()`; above the 3D view and underwater overlay, below HUD/menus). Settings in
 user://settings.cfg.

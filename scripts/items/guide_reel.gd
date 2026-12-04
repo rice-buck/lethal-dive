@@ -69,7 +69,7 @@ func use_item(player: Node) -> void:
 		parent = gl
 	parent.add_child(_line)
 	var start := _anchor_point()
-	_line.begin(start)
+	_line.begin(start, (p.world.location as CaveSite).cave if p.world.location is CaveSite else null)
 	_last_ok = start
 	Sfx.play_at("reel_tie", self, start, -4.0)
 	GameState.toast("Tied off. Laying line.", 1.5)
@@ -109,7 +109,7 @@ func _process(delta: float) -> void:
 	if _clear(tail, here):
 		_last_ok = here
 	var live := tail.distance_to(here)
-	_line.set_live(here)
+	_line.set_live(here, delta)
 	if live > line_left:
 		_commit(tail + (here - tail).normalized() * line_left)
 		_stop(false)

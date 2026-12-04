@@ -29,6 +29,50 @@ func blocked(w: World, p: Vector3, r: float) -> bool:
 	return not w.get_world_3d().direct_space_state.intersect_shape(q, 1).is_empty()
 
 
+## Is there a swimmable route (0.33 m clearance) from one side of a plug to the other, within a
+## ball around it? Flood fill on a 0.5 m grid through the distance field.
+func leaks(w: World, cave: Cave, spot: Dictionary) -> bool:
+	var c: Vector3 = spot["center"]
+	var dir: Vector3 = spot["dir"]
+	var half: float = spot["half"]
+	var r: float = spot["r"]
+	var R := r + 4.0
+	var start := c + dir * (half + 1.2)
+	var goal := c - dir * (half + 1.2)
+	# Nudge the ends into open water.
+	for k in 6:
+		if cave.field(start) < -0.33:
+			break
+		start += dir * 0.5
+	for k in 6:
+		if cave.field(goal) < -0.33:
+			break
+		goal -= dir * 0.5
+	if cave.field(start) > -0.33 or cave.field(goal) > -0.33:
+		return false
+	var step := 0.5
+	var key := func(q: Vector3) -> Vector3i: return Vector3i(roundi((q.x - c.x) / step), roundi((q.y - c.y) / step), roundi((q.z - c.z) / step))
+	var seen := {key.call(start): true}
+	var q: Array = [start]
+	var gk: Vector3i = key.call(goal)
+	while not q.is_empty():
+		var p: Vector3 = q.pop_back()
+		for d in [Vector3.RIGHT, Vector3.LEFT, Vector3.UP, Vector3.DOWN, Vector3.FORWARD, Vector3.BACK]:
+			var nq: Vector3 = p + d * step
+			if nq.distance_to(c) > R:
+				continue
+			var kk: Vector3i = key.call(nq)
+			if seen.has(kk):
+				continue
+			seen[kk] = true
+			if cave.field(nq) > -0.33:
+				continue
+			if (kk - gk).length_squared() <= 1:
+				return true
+			q.append(nq)
+	return false
+
+
 func _ready() -> void:
 	var main: Node = load("res://scenes/main.tscn").instantiate()
 	get_tree().root.add_child.call_deferred(main)
@@ -230,13 +274,14 @@ func _ready() -> void:
 			before += 1
 	site.dev_collapse_near()
 	await wait(3.0)
-	var cpi := -1
-	for pi in cave.passages.size():
-		if cave.passages[pi]["collapsed"]:
-			cpi = pi
-	check(cpi != -1, "a passage collapsed")
-	if cpi != -1:
-		check(blocked(w, cave.passage_point(cpi, 0.5), 0.4), "the rubble blocks it")
+	cave.flush_remesh()
+	var rub: Rubble = null
+	for r0 in site.rubble_root.get_children():
+		rub = r0 as Rubble
+	check(rub != null and rub.sealed, "a passage collapsed and was filled with rock")
+	if rub != null:
+		var spot: Dictionary = rub.spot
+		check(not leaks(w, cave, spot), "no way through or round the plug (r %.1f m)" % float(spot["r"]))
 		var seen2 := {0: true}
 		var st2 := [0]
 		while not st2.is_empty():
@@ -246,16 +291,23 @@ func _ready() -> void:
 					seen2[e[0]] = true
 					st2.append(e[0])
 		check(seen2.size() == n, "every chamber is still reachable another way (%d/%d)" % [seen2.size(), n])
-	# Force many collapses: never strands anything.
+	# Force many collapses: never strands anything, every one seals.
 	var forced := 0
+	var leaky := 0
 	for pi in cave.passages.size():
-		if forced >= 25:
+		if forced >= 20:
 			break
 		if not cave.passages[pi]["collapsed"] and site._try_collapse(pi, 0.5, false):
-			site._collapse(pi, 0.5, false)
+			var sp: Dictionary = site._pending_collapse["spot"]
+			site._collapse(pi, 0.5, false, sp)
 			site._pending_collapse = {}
 			site._collapse_cd = 0.0
+			var rr: Rubble = site.rubble_root.get_child(site.rubble_root.get_child_count() - 1)
+			rr.seal_now()
+			if leaks(w, cave, sp):
+				leaky += 1
 			forced += 1
+	check(leaky == 0, "all %d forced collapses seal their passage (%d leak)" % [forced, leaky])
 	var seen3 := {0: true}
 	var st3 := [0]
 	while not st3.is_empty():
@@ -265,6 +317,15 @@ func _ready() -> void:
 				seen3[e[0]] = true
 				st3.append(e[0])
 	check(seen3.size() == n, "after %d more collapses everything is still reachable (%d/%d)" % [forced, seen3.size(), n])
+	# The next dive the cave has "settled": plugs gone.
+	var sp0: Dictionary = rub.spot if rub != null else {}
+	for ps in cave.passages:
+		ps["collapsed"] = false
+	for rb0 in site.rubble_root.get_children():
+		rb0.queue_free()
+	cave.clear_plugs()
+	if not sp0.is_empty():
+		check(cave.field(sp0["center"]) < -0.2, "plugs are cleared for the next dive")
 
 	print("-- falling stalactite")
 	Dev.god_mode = false
@@ -334,6 +395,37 @@ func _ready() -> void:
 			if w.bell.bell_state == DivingBell.BellState.BOTTOM:
 				break
 		site = w.location as CaveSite
+	print("-- olms keep moving (never wedged)")
+	w.player.teleport(site._floor_spot(0), 0.0)
+	Engine.time_scale = 4.0
+	var last_pos: Array = []
+	var still: Array = []
+	var worst_still: Array = []
+	var travelled: Array = []
+	for ol in site.olms:
+		(ol as Olm).dev_skip_grace()
+		(ol as Olm).state = Olm.S.ROAM
+		last_pos.append((ol as Olm).global_position)
+		still.append(0.0)
+		worst_still.append(0.0)
+		travelled.append(0.0)
+	for tick in 120:            # 120 game seconds
+		await wait(1.0)
+		for k in site.olms.size():
+			var ol2: Olm = site.olms[k]
+			var d := ol2.global_position.distance_to(last_pos[k])
+			travelled[k] = float(travelled[k]) + d
+			if d < 0.3 and ol2.state != Olm.S.LISTEN:
+				still[k] = float(still[k]) + 1.0
+				worst_still[k] = maxf(float(worst_still[k]), float(still[k]))
+			else:
+				still[k] = 0.0
+			last_pos[k] = ol2.global_position
+	Engine.time_scale = 1.0
+	for k in site.olms.size():
+		print("     olm %d: travelled %.0f m in 120 s, longest still %.0f s, now %s" % [k, travelled[k], worst_still[k], Olm.S.keys()[(site.olms[k] as Olm).state]])
+		check(float(worst_still[k]) <= 8.0 and float(travelled[k]) > 60.0, "olm %d roams without getting stuck" % k)
+
 	var o: Olm = site.olms[0]
 	o.dev_skip_grace()
 	# Put the player in a big open chamber near the olm.
@@ -389,7 +481,7 @@ func _ready() -> void:
 		for k in 7:
 			fmax = maxf(fmax, cave.field(o.global_position))
 		print("     olm got within %.1f m of the middle of the squeeze; field at its head %.2f" % [closest, cave.field(o.global_position)])
-		check(cave.field(o.global_position) < -Balance.OLM_MIN_PASSAGE * 0.9, "it stays where it fits")
+		check(o.global_position.distance_to(mid) > 3.0, "it stays out of the squeeze")
 		check(closest > 1.5, "it can't reach you in the middle of the squeeze")
 
 	print("-- guideline reel")

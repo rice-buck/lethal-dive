@@ -315,49 +315,198 @@ void fragment() {
 static func cave_rock() -> ShaderMaterial:
 	return _mat("cave_rock", """
 shader_type spatial;
+// Limestone cave walls. The mesh is only ~0.75 m resolution, so everything finer is done here:
+//  - facets: the shading normal leans towards the flat triangle normal, so walls read as broken
+//    rock with hard edges instead of smooth plaster;
+//  - fractures: two scales of joint cracks (Worley cell borders), dark and recessed, the blocks
+//    between them slightly domed;
+//  - bedding: thin laminations every ~45 cm plus a tone change per bed (the geometry carries the
+//    big 2.3 m beds and ledges);
+//  - stains and deposits: iron streaks running down, black manganese patches, pale glossy
+//    flowstone draping down walls (smooth, no cracks), silt on anything facing up;
+//  - grit everywhere; crevices darkened by the mesher's ambient occlusion (COLOR.r).
+// Far away (fogged anyway) it drops to a cheap path.
 varying vec3 wp;
 varying vec3 wn;
-float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-float vnoise(vec2 p) {
-	vec2 i = floor(p);
-	vec2 f = fract(p);
+float hash3(vec3 p) {
+	p = fract(p * 0.3183099 + vec3(0.1, 0.2, 0.3));
+	p *= 17.0;
+	return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
+}
+float vn3(vec3 x) {
+	vec3 i = floor(x);
+	vec3 f = fract(x);
 	f = f * f * (3.0 - 2.0 * f);
-	return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+	return mix(mix(mix(hash3(i), hash3(i + vec3(1.0, 0.0, 0.0)), f.x), mix(hash3(i + vec3(0.0, 1.0, 0.0)), hash3(i + vec3(1.0, 1.0, 0.0)), f.x), f.y),
+		mix(mix(hash3(i + vec3(0.0, 0.0, 1.0)), hash3(i + vec3(1.0, 0.0, 1.0)), f.x), mix(hash3(i + vec3(0.0, 1.0, 1.0)), hash3(i + vec3(1.0, 1.0, 1.0)), f.x), f.y), f.z);
 }
-float tri(vec3 p, vec3 n, float s) {
-	vec3 w = pow(abs(n), vec3(3.0));
-	w /= (w.x + w.y + w.z);
-	return vnoise(p.yz * s) * w.x + vnoise(p.xz * s) * w.y + vnoise(p.xy * s) * w.z;
-}
+float fbm2(vec3 p) { return vn3(p) * 0.65 + vn3(p * 2.07 + vec3(3.1)) * 0.35; }
 void vertex() {
 	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	wn = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 }
 void fragment() {
 	float ao = COLOR.r;
-	// Sedimentary bands, wavy.
-	float band = sin(wp.y * 2.3 + vnoise(wp.xz * 0.15) * 6.0) * 0.5 + 0.5;
-	float fine = tri(wp, wn, 2.6);
-	float big = tri(wp, wn, 0.35);
-	vec3 lime = mix(vec3(0.52, 0.5, 0.44), vec3(0.42, 0.4, 0.35), band * 0.6 + big * 0.4);
-	lime = mix(lime, vec3(0.6, 0.58, 0.52), smoothstep(0.55, 0.8, fine) * 0.4);
-	// Mineral stains.
-	float iron = smoothstep(0.62, 0.8, tri(wp + 31.0, wn, 0.6));
-	lime = mix(lime, vec3(0.5, 0.3, 0.16), iron * 0.55);
-	float mang = smoothstep(0.7, 0.85, tri(wp + 77.0, wn, 0.9));
-	lime = mix(lime, vec3(0.12, 0.11, 0.1), mang * 0.6);
-	// Flowstone: pale and smooth on steep walls, streaking down.
-	float side = 1.0 - abs(wn.y);
-	float flow = smoothstep(0.55, 0.8, vnoise(vec2((wp.x + wp.z) * 1.4, wp.y * 0.25))) * side;
-	lime = mix(lime, vec3(0.7, 0.66, 0.56), flow * 0.6);
-	// Silt on floors.
-	lime = mix(lime, vec3(0.36, 0.33, 0.27), smoothstep(0.5, 0.9, wn.y) * 0.6);
-	ALBEDO = lime * 0.82 * (0.25 + 0.75 * ao);
-	ROUGHNESS = mix(0.75, 0.35, flow) - fine * 0.15;
-	SPECULAR = 0.45;
+	vec3 n = normalize(wn);
+	float dist = length(VERTEX);
+	float detail = 1.0 - smoothstep(22.0, 34.0, dist);
+	float fl = smoothstep(0.5, 0.85, n.y);                    // up-facing: silt
+	float side = 1.0 - abs(n.y);
+	float big = fbm2(wp * 0.11);
+	// Bed index (matches the geometry's ~2.3 m beds) for per-bed tone.
+	float warp = fbm2(wp * 0.05) * 1.7;
+	float bed = floor(wp.y / 2.3 + warp);
+	float bedh = fract(sin(bed * 12.9898) * 43758.5453);
+	vec3 lime = mix(vec3(0.56, 0.53, 0.46), vec3(0.38, 0.37, 0.34), smoothstep(0.25, 0.75, big));
+	lime = mix(lime, vec3(0.5, 0.44, 0.36), smoothstep(0.55, 0.8, fbm2(wp * 0.07 + vec3(50.0))) * 0.6);
+	lime = mix(lime, vec3(0.55, 0.47, 0.37), step(0.62, bedh) * 0.45);    // a tan bed
+	lime = mix(lime, vec3(0.36, 0.35, 0.33), step(bedh, 0.18) * 0.5);     // a dark shaly bed
+	float h = 0.0;
+	float crack = 0.0;
+	float flow = 0.0;
+	float grit = 0.0;
+	if (detail > 0.01) {
+		// Flowstone first: where it drapes, the rock under it doesn't show.
+		flow = smoothstep(0.6, 0.78, fbm2(vec3((wp.x + wp.z) * 0.8, wp.y * 0.16, (wp.x - wp.z) * 0.8))) * side;
+		// Pitted, knobbly rock grain at three scales.
+		float g1 = fbm2(wp * 1.6);
+		float g2 = vn3(wp * 4.3 + vec3(5.2));
+		grit = vn3(wp * 11.0 + vec3(9.1));
+		// A few long fractures: thin ridges of a slow 3D noise, only in some places.
+		float rn = 1.0 - abs(vn3(wp * vec3(0.55, 0.9, 0.55)) * 2.0 - 1.0);
+		float mask = smoothstep(0.45, 0.65, vn3(wp * 0.12 + vec3(17.0)));
+		crack = smoothstep(0.93, 0.985, rn) * mask * (1.0 - fl) * (1.0 - flow) * detail;
+		// Laminations: soft alternating light/dark layers ~45 cm thick (colour only).
+		float lam = sin((wp.y + warp * 0.9) * 13.8) * 0.5 + 0.5;
+		h = g1 * 0.05 + g2 * 0.016 + grit * 0.006 - crack * 0.03;
+		h *= (1.0 - flow * 0.75) * (1.0 - fl * 0.6) * detail;
+		lime *= 1.0 - lam * 0.1 * side * (1.0 - flow);
+		// Knobs catch the light, hollows stay dark.
+		lime *= 0.7 + g1 * 0.5 + grit * 0.08;
+	}
+	// Faceted shading: lean towards the flat face normal (hard edges between triangles).
+	vec3 dpdx = dFdx(VERTEX);
+	vec3 dpdy = dFdy(VERTEX);
+	vec3 N = normalize(NORMAL);
+	vec3 fn = normalize(cross(dpdx, dpdy));
+	if (dot(fn, N) < 0.0) { fn = -fn; }
+	N = normalize(mix(N, fn, 0.38 * (1.0 - flow * 0.7) * (1.0 - fl * 0.6)));
+	// Bump from the height field (screen-space derivatives).
+	float dhx = dFdx(h);
+	float dhy = dFdy(h);
+	vec3 r1 = cross(dpdy, N);
+	vec3 r2 = cross(N, dpdx);
+	float det = dot(dpdx, r1);
+	vec3 sgrad = sign(det) * (dhx * r1 + dhy * r2);
+	N = normalize(abs(det) * N - sgrad * 1.6);
+	NORMAL = N;
+	// Stains.
+	float streak = smoothstep(0.58, 0.82, fbm2(vec3(wp.x * 2.3, wp.y * 0.22, wp.z * 2.3))) * side;
+	lime = mix(lime, vec3(0.47, 0.29, 0.15), streak * 0.5);
+	float mang = smoothstep(0.66, 0.82, fbm2(wp * 0.8 + vec3(31.0)));
+	lime = mix(lime, vec3(0.1, 0.09, 0.085), mang * 0.6);
+	lime *= 1.0 - crack * 0.55;
+	lime = mix(lime, vec3(0.74, 0.68, 0.56), flow * 0.75);
+	vec3 silt = vec3(0.37, 0.34, 0.28) * (0.92 + grit * 0.16);
+	lime = mix(lime, silt, fl * 0.85);
+	ALBEDO = lime * (0.36 + 0.64 * ao);
+	ROUGHNESS = clamp(mix(0.82, 0.28, flow) - grit * 0.1 + crack * 0.1, 0.2, 1.0);
+	SPECULAR = 0.42;
 	AO = ao;
 }
 """)
+
+
+## The enamel face of the cave warning sign (UV 0..1 over a 1.3 x 1.0 m plate): white enamel,
+## a red border, a skull and crossbones up top, chips in the enamel showing rusty steel, rust
+## bleeding down from the four bolts, silt grime gathering towards the bottom. Text is Label3D.
+static func warning_sign() -> ShaderMaterial:
+	return _mat("warning_sign", """
+shader_type spatial;
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float vn(vec2 p) {
+	vec2 i = floor(p);
+	vec2 f = fract(p);
+	f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+float fbm(vec2 p) { return vn(p) * 0.5 + vn(p * 2.1) * 0.3 + vn(p * 4.3) * 0.2; }
+float seg(vec2 p, vec2 a, vec2 b, float r) {
+	vec2 pa = p - a;
+	vec2 ba = b - a;
+	float h = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0);
+	return length(pa - ba * h) - r;
+}
+void fragment() {
+	vec2 m = vec2(UV.x * 1.3, (1.0 - UV.y) * 1.0);     // metres, origin bottom-left
+	vec3 col = vec3(0.9, 0.88, 0.82);
+	// Red border band.
+	float e = min(min(m.x, 1.3 - m.x), min(m.y, 1.0 - m.y));
+	if (e > 0.02 && e < 0.075) { col = vec3(0.68, 0.08, 0.06); }
+	if (e < 0.02) { col = vec3(0.85, 0.83, 0.78); }
+	// Skull and crossbones, top centre.
+	vec2 c = (m - vec2(0.65, 0.885)) / 0.8;
+	float bones = min(seg(c, vec2(-0.09, -0.07), vec2(0.09, 0.07), 0.012), seg(c, vec2(-0.09, 0.07), vec2(0.09, -0.07), 0.012));
+	bones = min(bones, min(length(c - vec2(-0.095, -0.075)) - 0.018, length(c - vec2(0.095, 0.075)) - 0.018));
+	bones = min(bones, min(length(c - vec2(-0.095, 0.075)) - 0.018, length(c - vec2(0.095, -0.075)) - 0.018));
+	float skull = min(length((c - vec2(0.0, 0.015)) * vec2(1.0, 1.1)) - 0.055, max(abs(c.x) - 0.033, abs(c.y + 0.045) - 0.025));
+	float holes = min(length(c - vec2(-0.022, 0.01)) - 0.015, length(c - vec2(0.022, 0.01)) - 0.015);
+	holes = min(holes, max(abs(c.x) - 0.006, abs(c.y + 0.015) - 0.01));
+	if (bones < 0.0 || skull < 0.0) { col = vec3(0.08, 0.07, 0.07); }
+	if (skull < 0.0 && holes < 0.0) { col = vec3(0.9, 0.88, 0.82); }
+	// Enamel chips (rusty steel shows through), more towards the edges.
+	float chip = fbm(m * 9.0);
+	float edge = 1.0 - smoothstep(0.0, 0.25, e);
+	float rust_amt = smoothstep(0.74 - edge * 0.12, 0.8 - edge * 0.12, chip) * (0.5 + edge * 0.5);
+	// Rust bleeding down from the bolts.
+	for (int i = 0; i < 4; i++) {
+		vec2 bolt = vec2(i % 2 == 0 ? 0.13 : 1.17, i < 2 ? 0.88 : 0.12);
+		vec2 d = m - bolt;
+		float run = (1.0 - smoothstep(0.0, 0.012 + fbm(vec2(m.x * 30.0, 0.0)) * 0.012, abs(d.x))) * step(d.y, 0.0) * exp(d.y * 9.0);
+		rust_amt = max(rust_amt, run * 0.7);
+		if (length(d) < 0.018) { col = vec3(0.3, 0.3, 0.3); rust_amt = max(rust_amt, 0.5); }
+	}
+	col = mix(col, vec3(0.42, 0.22, 0.1) * (0.7 + chip * 0.5), rust_amt);
+	// Silt grime settling towards the bottom, a green film of algae.
+	float grime = smoothstep(0.55, 0.0, m.y) * (0.5 + fbm(m * 4.0) * 0.5);
+	col = mix(col, vec3(0.38, 0.36, 0.3), grime * 0.55);
+	col = mix(col, col * vec3(0.8, 0.95, 0.8), fbm(m * 2.0 + 7.0) * 0.4);
+	ALBEDO = col;
+	ROUGHNESS = mix(0.35, 0.85, max(rust_amt, grime));
+	SPECULAR = 0.5;
+}
+""")
+
+
+## Cave line (Rope.Mesher meshes): a thin braided nylon line. UV.x = metres along, UV.y = around.
+## COLOR.rgb = colour, COLOR.a = how free it is to sway (0 at tie-offs). It drifts very gently in
+## the cave's faint current. `glow` lets the guideline from your reel show faintly in the dark.
+static func rope(glow: float) -> ShaderMaterial:
+	var m := _mat("rope", """
+shader_type spatial;
+render_mode cull_disabled;
+uniform float glow = 0.0;
+varying float along;
+varying float around;
+void vertex() {
+	vec3 w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	float s = COLOR.a;
+	VERTEX += vec3(sin(TIME * 0.8 + w.x * 0.6 + w.z * 0.3), sin(TIME * 0.55 + w.y * 0.9) * 0.5, cos(TIME * 0.7 + w.z * 0.6 - w.x * 0.2)) * 0.035 * s;
+	along = UV.x;
+	around = UV.y;
+}
+void fragment() {
+	// Braid: strands twisting round the line, and a dark tracer thread.
+	float braid = sin(along * 70.0 + around * 6.2831 * 3.0) * 0.5 + 0.5;
+	float fade = 1.0 - smoothstep(1.5, 5.0, length(VERTEX));     // braid only up close (no aliasing)
+	vec3 c = COLOR.rgb * (1.0 - 0.18 * braid * fade);
+	ALBEDO = c;
+	ROUGHNESS = 0.75;
+	EMISSION = COLOR.rgb * glow * (0.6 + 0.4 * braid);
+}
+""")
+	m.set_shader_parameter("glow", glow)
+	return m
 
 
 ## Wet calcite formations (stalactites, stalagmites, columns): pale, banded with growth rings,
@@ -375,13 +524,25 @@ static func _formation_code(sheet: bool) -> String:
 shader_type spatial;
 render_mode %s;
 varying vec3 wp;
-float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float hash3(vec3 p) {
+	p = fract(p * 0.3183099 + vec3(0.1, 0.2, 0.3));
+	p *= 17.0;
+	return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
+}
+float vn3(vec3 x) {
+	vec3 i = floor(x);
+	vec3 f = fract(x);
+	f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(mix(hash3(i), hash3(i + vec3(1.0, 0.0, 0.0)), f.x), mix(hash3(i + vec3(0.0, 1.0, 0.0)), hash3(i + vec3(1.0, 1.0, 0.0)), f.x), f.y),
+		mix(mix(hash3(i + vec3(0.0, 0.0, 1.0)), hash3(i + vec3(1.0, 0.0, 1.0)), f.x), mix(hash3(i + vec3(0.0, 1.0, 1.0)), hash3(i + vec3(1.0, 1.0, 1.0)), f.x), f.y), f.z);
+}
 void vertex() { wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
 void fragment() {
-	float rings = sin(wp.y * 26.0 + sin(wp.x * 3.0 + wp.z * 2.0) * 2.0) * 0.5 + 0.5;
-	vec3 c = COLOR.rgb * mix(0.91, 1.0, rings);
-	float tipv = hash(floor(wp.xz * 9.0)) * 0.08;
-	ALBEDO = c - tipv;
+	// Wet calcite: soft growth bands, drip streaks running down, slightly translucent.
+	float rings = sin(wp.y * 9.0 + vn3(wp * 2.0) * 4.0) * 0.5 + 0.5;
+	float drip = vn3(vec3(wp.x * 14.0, wp.y * 1.2, wp.z * 14.0));
+	vec3 c = COLOR.rgb * mix(0.9, 1.0, rings) * (0.9 + drip * 0.15);
+	ALBEDO = c;
 	ROUGHNESS = 0.28;
 	SPECULAR = 0.65;
 	float rim = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
