@@ -38,6 +38,7 @@ var _gauge: Label3D
 var _beacon: OmniLight3D
 var _beacon_mat: StandardMaterial3D
 var _lever: Node3D
+var _lever_kick := 0.0
 var _bubbles: CPUParticles3D
 var _was_wet := false
 var _t := 0.0
@@ -343,7 +344,7 @@ func _build_visual() -> void:
 	lm.mesh = lk.commit()
 	lm.material_override = pmat
 	_lever.add_child(lm)
-	_lever.rotation.x = deg_to_rad(-40.0)
+	_lever.rotation.x = deg_to_rad(LEVER_UP)
 	Interactable.make(self, Vector3(0.9, 1.0, 0.6), Vector3(0, 1.35, A - 0.35), "",
 		_lever_use, _lever_prompt, "Bell lever")
 	_build_screen(pmat)
@@ -427,6 +428,7 @@ func _add_slot(p: Vector3, large: bool) -> void:
 # ------------------------------------------------------------------ movement / air
 
 func _physics_process(delta: float) -> void:
+	_update_lever(delta)
 	_t += delta
 	var spd := Balance.BELL_SPEED * (Balance.BELL_FAST_MULT if Dev.fast_bell else 1.0)
 	var y_before := position.y
@@ -544,12 +546,30 @@ func _build_screen(pmat: Material) -> void:
 
 # ------------------------------------------------------------------ lever
 
+## The lever has two resting positions and stays where you put it: pushed UP (away from you)
+## while the bell is docked or rising, pulled DOWN (towards you) while it's going down or on the
+## bottom. Lowering the bell = pull it down; raising it = push it back up.
+const LEVER_UP := 40.0
+const LEVER_DOWN := -45.0
+
+
+func _lever_angle_for_state() -> float:
+	return deg_to_rad(LEVER_DOWN if (bell_state == BellState.DESCENDING or bell_state == BellState.BOTTOM) else LEVER_UP)
+
+
 func _pull_lever() -> void:
 	Sfx.play_at("lever", self, _lever.global_position, 0.0)
-	var tw := create_tween()
-	tw.tween_property(_lever, "rotation:x", deg_to_rad(40.0), 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	tw.tween_interval(0.5)
-	tw.tween_property(_lever, "rotation:x", deg_to_rad(-40.0), 0.4).set_trans(Tween.TRANS_SINE)
+	_lever_kick = 1.0
+
+
+func _update_lever(delta: float) -> void:
+	if _lever == null:
+		return
+	var target := _lever_angle_for_state()
+	# A quick throw with a small bounce at the end of travel.
+	_lever.rotation.x = move_toward(_lever.rotation.x, target, delta * (9.0 if _lever_kick > 0.0 else 3.0))
+	if absf(_lever.rotation.x - target) < 0.001:
+		_lever_kick = 0.0
 
 
 func _lever_prompt(_p: Node) -> String:

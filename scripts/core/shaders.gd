@@ -106,6 +106,10 @@ uniform vec3 deep_color : source_color = vec3(0.01, 0.1, 0.18);
 uniform vec3 shallow_color : source_color = vec3(0.03, 0.3, 0.4);
 uniform vec3 under_color : source_color = vec3(0.5, 0.82, 0.88);
 uniform float wave_height = 0.25;
+// How far you can see into the water from above (metres for light to fall to ~37%). The reef is
+// shallow and clear; the wreck and the Blue Hole are deep, dark and murky: you can't see the bottom.
+uniform float clarity = 2.0;
+uniform sampler2D depth_tex : hint_depth_texture, filter_nearest;
 varying vec3 wp;
 float h2(vec2 p, vec2 d, float f, float s, float t) { return sin(dot(p, normalize(d)) * f + t * s); }
 float big_waves(vec2 p, float t) {
@@ -132,11 +136,23 @@ void fragment() {
 		NORMAL = nv;
 		float fres = pow(1.0 - clamp(dot(nv, VIEW), 0.0, 1.0), 4.0);
 		float crest = smoothstep(0.18, 0.32, h);
-		vec3 col = mix(shallow_color, deep_color, 0.45);
-		col = mix(col, vec3(0.45, 0.62, 0.75), fres * 0.5);
+		// How much water lies between the surface and whatever is behind it.
+		float d = texture(depth_tex, SCREEN_UV).r;
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+		vec4 ndc = vec4(SCREEN_UV * 2.0 - 1.0, d * 2.0 - 1.0, 1.0);
+#else
+		vec4 ndc = vec4(SCREEN_UV * 2.0 - 1.0, d, 1.0);
+#endif
+		vec4 vpos = INV_PROJECTION_MATRIX * ndc;
+		vpos.xyz /= vpos.w;
+		float thick = max(length(vpos.xyz) - length(VERTEX), 0.0);
+		float transmit = exp(-thick / max(clarity, 0.05));
+		// The body of the water: blue-green in clear water, near black-green in murky water.
+		vec3 body = mix(deep_color, shallow_color, clamp(clarity / 10.0, 0.0, 1.0) * 0.8 + 0.15);
+		vec3 col = mix(body, vec3(0.45, 0.62, 0.75), fres * 0.5);
 		col = mix(col, vec3(0.85, 0.95, 1.0), crest * 0.2);
 		ALBEDO = col;
-		ALPHA = mix(0.9, 0.98, fres);
+		ALPHA = clamp(mix(1.0 - transmit * 0.92, 1.0, fres * 0.7), 0.0, 1.0);
 		ROUGHNESS = 0.04;
 		SPECULAR = 0.9;
 	} else {

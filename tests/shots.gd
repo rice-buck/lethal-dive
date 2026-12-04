@@ -182,6 +182,28 @@ func _ready() -> void:
 		get_tree().quit()
 		return
 
+	if set_name == "surface":
+		ScreenFilter.set_enabled(OS.get_environment("SHOT_FILTER") != "")
+		for site_id in ["reef", "wreck", "cave"]:
+			GameState.next_site = site_id
+			w.dev_sail(site_id)
+			await wait(1.0)
+			while w._busy or w.location == null or w.location.location_id != site_id:
+				await frames(5)
+			await frames(20)
+			var deck := w.player.global_position
+			var k := 0
+			for d in [Vector3(1, 0, 0), Vector3(-1, 0, 0)]:
+				# Hanging over the side, looking down into the water at about 50 degrees.
+				var eye: Vector3 = Vector3(deck.x, Balance.WATER_Y + 1.5, deck.z) + d * 16.0
+				look(eye, eye + d * 4.0 + Vector3(0, -4.8 + 1.55, 0))
+				w.player.velocity = Vector3.ZERO
+				await frames(3)
+				await shot("surface_%s_%d" % [site_id, k])
+				k += 1
+		get_tree().quit()
+		return
+
 	if set_name == "cave":
 		await _cave_shots()
 		get_tree().quit()

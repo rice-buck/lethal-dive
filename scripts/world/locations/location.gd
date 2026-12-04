@@ -25,6 +25,7 @@ var sun_rotation := Vector3(-55, 35, 0)
 var sky_top := Color(0.25, 0.5, 0.85)
 var sky_horizon := Color(0.7, 0.82, 0.92)
 var light_shafts := false
+var surface_clarity := 2.0       # how far you see into the water from above (see Shaders.water)
 
 
 func build(w: World) -> void:

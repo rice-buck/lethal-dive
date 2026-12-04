@@ -134,6 +134,7 @@ func _apply_location_lighting() -> void:
 	sun.light_color = location.sun_color
 	sun.light_energy = location.sun_energy
 	sun.rotation_degrees = location.sun_rotation
+	(water.material_override as ShaderMaterial).set_shader_parameter("clarity", location.surface_clarity)
 
 
 func _load_location(id: String) -> void:
@@ -192,6 +193,10 @@ func _on_bell_surfaced(aboard: bool) -> void:
 	GameState.dive_active = false
 	location.end_dive()
 	if aboard:
+		# Back on the boat: patched up, rested and breathing easy again.
+		player.health = Balance.MAX_HEALTH
+		player.stamina = 1.0
+		player.oxygen = player.max_oxygen
 		var items := bell.take_all()
 		var total := 0
 		for it in items:

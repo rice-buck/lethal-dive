@@ -13,6 +13,7 @@ func _init() -> void:
 	subtitle = "Sell your scrap  •  Quota is due"
 	is_dive_site = false
 	fog_density = 0.05
+	surface_clarity = 1.6
 	fog_color_shallow = Color(0.2, 0.45, 0.4)
 	fog_color_deep = Color(0.08, 0.2, 0.22)
 	dark_depth = 30.0

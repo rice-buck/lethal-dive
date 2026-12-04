@@ -42,6 +42,7 @@ func _init() -> void:
 	is_dive_site = true
 	scrap_pool = "cave"
 	fog_density = 0.034
+	surface_clarity = 1.2
 	fog_color_shallow = Color(0.06, 0.3, 0.38)
 	fog_color_deep = Color(0.01, 0.06, 0.08)
 	dark_depth = 75.0
