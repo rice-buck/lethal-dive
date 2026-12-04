@@ -215,6 +215,29 @@ func _ready() -> void:
 	check(w.bell.bell_state == DivingBell.BellState.BOTTOM, "bell reached the bottom")
 	var by := w.bell.global_position.y
 	check(by < -44.0 and by > -50.0 and cave.chamber_at(w.bell.global_position + Vector3(0, 2, 0)) == 0, "it lands in the entrance cavern (%.1f m)" % by)
+	# Nothing pokes up through the bell's floor: clear water all over its footprint.
+	var poke := 0
+	for k in 40:
+		var a := TAU * float(k) / 40.0
+		for rr in [0.0, 1.0, 1.8, 2.4]:
+			for hy in [0.15, 0.6, 1.5, 2.6]:
+				var q := Vector3(Cave.HOLE.x + cos(a) * float(rr), by + float(hy), Cave.HOLE.y + sin(a) * float(rr))
+				if cave.field(q) > -0.05:
+					poke += 1
+	check(poke == 0, "the bell sits on a clear, level pad (%d samples in rock)" % poke)
+	var lines_near := 0
+	for ln in site.decor.lines:
+		for tp in ln:
+			if Vector2((tp as Vector3).x - Cave.HOLE.x, (tp as Vector3).z - Cave.HOLE.y).length() < 3.0:
+				lines_near += 1
+	check(lines_near == 0, "no old lines tied under the bell")
+	check(site.mines.size() >= 6, "sea mines moored in the bigger rooms (%d)" % site.mines.size())
+	var mine_bad := 0
+	for m in site.mines:
+		var mc: Vector3 = (m as SeaMine).center
+		if Vector2(mc.x - Cave.HOLE.x, mc.z - Cave.HOLE.y).length() < 16.0 or site.decor._blocks_route(mc, 1.5, mc.y - 1.0, mc.y + 1.0) or cave.chamber_at(mc) == -1:
+			mine_bad += 1
+	check(mine_bad == 0, "mines stay out of passages, routes and the bell area")
 	var items := site.get_items()
 	var below := 0
 	var lit := 0
@@ -493,7 +516,7 @@ func _ready() -> void:
 			route_pi = e[1]
 			break
 	var route_ps: Dictionary = cave.passages[route_pi]
-	var e0: Vector3 = cave.passage_point(route_pi, 0.0 if route_ps["a"] == 0 else 1.0)
+	var e0: Vector3 = cave.passage_point(route_pi, 0.3 if route_ps["a"] == 0 else 0.7)   # clear of the bell
 	w.player.teleport(e0 - Vector3(0, 0.55, 0), 0.0)
 	await wait(0.2)
 	w.player.give_item(reel)
@@ -507,6 +530,8 @@ func _ready() -> void:
 	for s in pts.size() - 1:
 		for k in 10:
 			var q: Vector3 = (pts[s] as Vector3).lerp(pts[s + 1], float(k) / 10.0)
+			if Vector2(q.x - Cave.HOLE.x, q.z - Cave.HOLE.y).length() < 4.0:
+				continue      # (don't swim through the bell)
 			w.player.global_position = q - Vector3(0, 0.55, 0)
 			await get_tree().physics_frame
 			await get_tree().process_frame
@@ -526,6 +551,36 @@ func _ready() -> void:
 	check(clear_all, "no segment cuts through rock")
 	reel.rewind()
 	check(reel.line_left == Balance.REEL_LENGTH, "reeled back in for the next dive")
+
+	print("-- sea mine")
+	# A spear sets one off (and it's loud).
+	var m0: SeaMine = null
+	for m in site.mines:
+		if not (m as SeaMine).exploded:
+			m0 = m
+			break
+	var far: Vector3 = m0.ball_pos() + Vector3(12, 0, 0)
+	m0.on_speared(10, Vector3.ZERO)
+	check(m0.exploded, "a spear sets a mine off")
+	await wait(0.5)
+	# Touching one kills you outright.
+	var m1: SeaMine = null
+	for m in site.mines:
+		if not (m as SeaMine).exploded:
+			m1 = m
+			break
+	Dev.god_mode = false
+	w.player.health = Balance.MAX_HEALTH
+	w.player.teleport(m1.ball_pos() + Vector3(0.0, -1.0, 0.6), 0.0)
+	var blew := false
+	for i in 20:
+		await wait(0.1)
+		if not is_instance_valid(m1) or m1.exploded:
+			blew = true
+			break
+	check(blew, "swimming into one sets it off")
+	check(w.player.dead or w.player.health <= 0.0, "and it kills you")
+	Dev.god_mode = true
 
 	print("")
 	if fails.is_empty():

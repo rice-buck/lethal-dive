@@ -128,6 +128,16 @@ func _ready() -> void:
 			glowing += 1
 	check(glowing == items.size(), "every piece of loose scrap gives off motes (%d/%d)" % [glowing, items.size()])
 	check(site.divers.size() == Balance.WRECK_DIVERS, "%d divers aboard" % site.divers.size())
+	check(site.mines.size() >= 8, "sea mines moored around her (%d)" % site.mines.size())
+	var mine_bad := 0
+	for m in site.mines:
+		var mc: Vector3 = (m as SeaMine).center
+		var ml := wr.to_local(mc)
+		if Vector2(mc.x, mc.z).distance_to(Vector2(w.bell.global_position.x, w.bell.global_position.z)) < 18.0:
+			mine_bad += 1
+		if ml.x > Wreck.BOW_TIP - 8.0 and ml.x < Wreck.STERN_TIP + 8.0 and absf(ml.z) < Wreck.HB + 7.0:
+			mine_bad += 1
+	check(mine_bad == 0, "none near the bell or alongside the hull")
 	var all_in := true
 	for dv in site.divers:
 		if wr.room_at((dv as Node3D).global_position) == -1:

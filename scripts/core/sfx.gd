@@ -9,7 +9,7 @@ const ALL := ["amb_surface", "amb_under", "breath", "heartbeat", "sting", "bite"
 	"death", "step", "creak", "drone", "eel_hiss", "radar_ping", "watch_beep", "eel_lunge", "key_click", "crt_on", "spear_fire", "spear_reload", "drone_buzz", "crate_open", "shark_hurt",
 	"diver_breath", "diver_aim", "diver_fire", "diver_banish", "metal_groan", "spear_hit_player", "boot_clank", "diver_spot", "diver_strike",
 	"drip", "cave_rumble", "rock_crack", "rock_fall", "pebbles", "olm_click", "olm_roar", "chomp", "gasp", "exhale_burst",
-	"angler_creak", "reel_click", "reel_tie"]
+	"angler_creak", "reel_click", "reel_tie", "mine_blast", "mine_chain"]
 
 static var _cache: Dictionary = {}
 static var _lowpass_idx := -1
@@ -155,6 +155,10 @@ static func _generate(id: String) -> AudioStreamWAV:
 			return _wav(_rock_crack(rng), false)
 		"rock_fall":
 			return _wav(_rock_fall(rng), false)
+		"mine_blast":
+			return _wav(_mine_blast(rng), false)
+		"mine_chain":
+			return _wav(_mine_chain(rng), false)
 		"pebbles":
 			return _wav(_pebbles(rng), false)
 		"olm_click":
@@ -682,6 +686,43 @@ static func _cave_rumble(rng: RandomNumberGenerator) -> PackedFloat32Array:
 		var crackle := lp2 * (1.0 if rng.randf() < 0.02 else 0.15)
 		d[i] = (lp * 12.0 + crackle) * env
 	return _normalize(d, 0.8)
+
+
+static func _mine_blast(rng: RandomNumberGenerator) -> PackedFloat32Array:
+	# An underwater explosion: a hard thump you feel more than hear, a roaring wall of noise,
+	# then the gas bubble collapsing (a second, softer thud) and a long churning rumble.
+	var d := _buf(4.5)
+	var lp := 0.0
+	var lp2 := 0.0
+	for i in d.size():
+		var t := float(i) / RATE
+		var w := rng.randf_range(-1.0, 1.0)
+		lp += (w - lp) * 0.02
+		lp2 += (w - lp2) * 0.25
+		var thump := sin(TAU * (55.0 - t * 25.0) * t) * exp(-t * 5.0) * 2.0
+		var roar := (lp * 9.0 + lp2 * 0.6) * exp(-t * 1.6) * smoothstep(0.0, 0.01, t)
+		var t2 := t - 0.42
+		var collapse := sin(TAU * 42.0 * t2) * exp(-t2 * 7.0) * 1.2 if t2 > 0.0 else 0.0
+		var churn := lp * 5.0 * exp(-t * 0.8) * (0.6 + 0.4 * sin(t * 9.0))
+		d[i] = thump + roar + collapse + churn
+	return _normalize(d, 1.0)
+
+
+static func _mine_chain(rng: RandomNumberGenerator) -> PackedFloat32Array:
+	# A mooring chain shifting: a few dull metal clinks and a groan.
+	var d := _buf(1.4)
+	for k in rng.randi_range(3, 5):
+		var t0 := rng.randf_range(0.0, 1.0)
+		var f := rng.randf_range(700.0, 1300.0)
+		var s0 := int(t0 * RATE)
+		for j in int(0.25 * RATE):
+			if s0 + j < d.size():
+				var tt := float(j) / RATE
+				d[s0 + j] += (sin(TAU * f * tt) + sin(TAU * f * 1.47 * tt) * 0.5) * exp(-tt * 18.0) * rng.randf_range(0.4, 1.0)
+	for i in d.size():
+		var t := float(i) / RATE
+		d[i] += sin(TAU * (90.0 + sin(t * 3.0) * 8.0) * t) * 0.25 * sin(PI * t / 1.4)
+	return _normalize(d, 0.5)
 
 
 static func _rock_crack(rng: RandomNumberGenerator) -> PackedFloat32Array:

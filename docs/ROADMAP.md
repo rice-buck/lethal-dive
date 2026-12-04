@@ -41,6 +41,17 @@ Each phase ends with something playable for feedback.
   is checked buried in rock all round), chunks re-meshed on worker threads; tested with a flood fill. Plugs are
   undone between dives.
 
+## Phase 7c
+- Bell lands on a level pad in the Entrance Cavern (no rock or old lines through its floor).
+- Bell lever: up when docked; pulled down towards you when diving; stays there.
+- Olms: 3 of them, roam faster (2 m/s), and 45% of their roams head roughly for where you are.
+- Anglerfish remodelled after Rhys's reference (deep-sea angler, fangs, fins); hovers tail-to-wall;
+  most skeletons at the ends of old lines now have one waiting by them.
+- Sea mines on the Shipwreck (12) and in the Blue Hole (9): touch = death, spear sets them off,
+  chain reactions, olms hear the blast.
+- Water seen from above: clear at the reef, murky (opaque past a metre or two) at wreck and caves.
+- Healed to full when the bell brings you back up.
+
 ## Feedback wanted after Phase 7
 - Getting lost: too easy, too hard? Did the old guidelines, glowworm grottos and your reel help? (map size:
   `Cave._gen_layout` target chamber count; reel: `REEL_LENGTH`)

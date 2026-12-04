@@ -23,6 +23,9 @@ const HOLE := Vector2(0.0, 12.9)   # blue hole axis (= under the bell)
 const SEABED_Y := -34.0
 const SEABED_R := 60.0             # seabed surface is built this far around the hole
 const SMOOTH := 1.1
+const PAD_Y := -47.0         # the bell's landing pad (flat floor) in the Entrance Cavern
+const PAD_R := 4.0
+const PAD_BLEND := 1.8
 const ROCK := 60.0
 
 var rng := RandomNumberGenerator.new()
@@ -668,6 +671,8 @@ func _chunk_task(ci: int) -> void:
 					var i := a + row
 					if amp < 0.2 and d < tight[i]:
 						tight[i] = d
+					elif kind == 1 and d + 0.35 < tight[i]:
+						tight[i] = d + 0.35     # rock relief may narrow other passages by 35 cm at most
 					var cur := vals[i]
 					if d < cur + SMOOTH:
 						if d < cur:
@@ -706,6 +711,26 @@ func _chunk_task(ci: int) -> void:
 				var prof := f / 0.22 if f < 0.22 else 1.0 - (f - 0.22) / 0.78
 				nv += (prof - 0.5) * rk * 0.85 * strength
 			vals[i] = minf(v + nv, tight[i]) if tight[i] < 0.0 else v + nv
+	# The bell's landing pad: a flat, clear patch of floor in the Entrance Cavern, so the bell sits
+	# on it instead of the rock relief poking up through its floor.
+	if Vector2(mid.x, mid.z).distance_to(HOLE) < PAD_R + S * VOX and absf(mid.y - PAD_Y) < S * VOX + 8.0:
+		for i in count:
+			var a := i % S
+			var b := (i / S) % S
+			var c := i / (S * S)
+			var wx := o.x + a * VOX
+			var wy := o.y + b * VOX
+			var wz := o.z + c * VOX
+			var hd := Vector2(wx, wz).distance_to(HOLE)
+			if hd > PAD_R + PAD_BLEND or wy > PAD_Y + 7.0 or wy < PAD_Y - 3.0:
+				continue
+			var k := 1.0 - smoothstep(PAD_R, PAD_R + PAD_BLEND, hd)
+			var plane := PAD_Y - wy
+			var v2 := vals[i]
+			if wy > PAD_Y:
+				vals[i] = lerpf(v2, minf(v2, plane), k)      # open water above the pad
+			else:
+				vals[i] = lerpf(v2, maxf(v2, plane), k)      # solid, level floor under it
 	ch.vals = vals
 	_mesh_chunk(ch, o)
 
@@ -1307,7 +1332,36 @@ func big_graph(min_size: float) -> Array:
 					keep.append([m, e[1]])
 					(_bn_edges[m] as Array).append([a, e[1]])
 		_bn_edges[a] = keep
+	# The main connected network (validation can strand the odd node; olms live on the main one).
+	_bn_main.clear()
+	var comp_of := {}
+	var best_comp: Array = []
+	for st in _bn_pos.size():
+		if comp_of.has(st):
+			continue
+		var comp: Array = [st]
+		comp_of[st] = true
+		var qi := 0
+		while qi < comp.size():
+			var c0: int = comp[qi]
+			qi += 1
+			for e in _bn_edges[c0]:
+				if not comp_of.has(e[0]):
+					comp_of[e[0]] = true
+					comp.append(e[0])
+		if comp.size() > best_comp.size():
+			best_comp = comp
+	for n0 in best_comp:
+		_bn_main[n0] = true
 	return [_bn_pos, _bn_edges, _bn_chamber, _bn_passage]
+
+
+var _bn_main := {}
+
+
+## Is big-graph node `n` on the main connected network?
+func big_main(n: int) -> bool:
+	return _bn_main.has(n)
 
 
 const BIG_CLEAR := 1.0

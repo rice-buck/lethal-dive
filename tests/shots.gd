@@ -823,10 +823,38 @@ func _cave_shots() -> void:
 		look(lp + an.facing() * 3.0 + Vector3(1.5, -1.0, 0), an.global_position + Vector3(0, -1.0, 0))
 		await frames(10)
 		await shot("115c_angler_body")
+		# Lit from the side (a flare's worth), three-quarter view: to judge the model.
+		var fl2 := OmniLight3D.new()
+		fl2.light_color = Color(1.0, 0.8, 0.6)
+		fl2.light_energy = 2.0
+		fl2.omni_range = 9.0
+		site.add_child(fl2)
+		var side2 := an.facing().cross(Vector3.UP)
+		fl2.global_position = an.global_position + an.facing() * 2.5 + side2 * 2.0 + Vector3(0, 1.0, 0)
+		look(an.global_position + an.facing() * 3.4 + side2 * 2.4 - Vector3(0, 1.3, 0), an.global_position - Vector3(0, 1.45, 0))
+		await frames(10)
+		await shot("115e_angler_lit")
+		look(an.global_position + an.facing() * 4.0 - Vector3(0, 1.3, 0), an.global_position - Vector3(0, 1.5, 0))
+		await frames(6)
+		await shot("115f_angler_front")
+		fl2.queue_free()
 		an._enter(Angler.S.STRIKE)
 		an._strike_hit = true
 		await wait(0.16)
 		await shot("115d_angler_strike")
+	# A sea mine, in the lamp.
+	if want.call("14") and not site.mines.is_empty():
+		var mn: SeaMine = site.mines[0]
+		var bp: Vector3 = mn.ball_pos()
+		look(bp + Vector3(3.2, -1.3, 1.6), bp - Vector3(0, 1.55, 0))
+		await frames(14)
+		await shot("140_mine")
+	# Inside the bell: the lever on the bottom (pulled down).
+	if want.call("143"):
+		var bz2 := w.bell.global_position
+		look(bz2 + Vector3(0, 0.05, -0.9), bz2 + Vector3(0, 1.3 - 1.55 + 1.55, DivingBell.A))
+		await frames(30)
+		await shot("143_bell_lever_down")
 	# A loose stalactite, grit falling.
 	if want.call("116") and not site.traps.is_empty():
 		var tr: FallingStalactite = site.traps[0]

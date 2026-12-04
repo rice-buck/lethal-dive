@@ -48,8 +48,8 @@ func build(s: CaveSite, c: Cave, sd: int) -> void:
 		_dress_passage(pi)
 	_scatter_scree()
 	_pick_traps()
-	_pick_anglers()
 	_old_lines()
+	_pick_anglers()
 	_entrance_sign()
 	_air_surfaces()
 	_life()
@@ -103,7 +103,9 @@ func _scatter_scree() -> void:
 		var n := int(clampf(r.x * r.z * 0.55, 10.0, 160.0))
 		for i in n:
 			var p := Vector3(cp.x + rng.randf_range(-0.95, 0.95) * r.x, cp.y, cp.z + rng.randf_range(-0.95, 0.95) * r.z)
-			_drop_scree(p, rng.randf_range(0.06, 0.32) * (2.4 if rng.randf() < 0.08 else 1.0), not _bell_clear(p))
+			if not _bell_clear(p):
+				continue
+			_drop_scree(p, rng.randf_range(0.06, 0.32) * (2.4 if rng.randf() < 0.08 else 1.0), false)
 	for pi in cave.passages.size():
 		var ps: Dictionary = cave.passages[pi]
 		if ps["kind"] == "squeeze":
@@ -113,7 +115,8 @@ func _scatter_scree() -> void:
 		for k in steps:
 			var q := cave.passage_point(pi, (float(k) + rng.randf()) / maxf(float(steps), 1.0))
 			var side := Vector3(rng.randf_range(-1, 1), 0, rng.randf_range(-1, 1)) * float(ps["w"]) * 0.7
-			_drop_scree(q + side, rng.randf_range(0.05, 0.22), false)
+			if _bell_clear(q + side):
+				_drop_scree(q + side, rng.randf_range(0.05, 0.22), false)
 
 
 func _drop_scree(p: Vector3, sz: float, small_only: bool) -> void:
@@ -362,6 +365,27 @@ func _pick_traps() -> void:
 ## Anglers sit with their backs to the wall of quiet side rooms, the lure out over the floor.
 func _pick_anglers() -> void:
 	var want := rng.randi_range(9, 13)
+	# First: the lost divers at the ends of the old lines. Most of them met an anglerfish; it's
+	# still there, its lure hanging just past the bones.
+	for sk in skeleton_spots:
+		if angler_spots.size() >= want or rng.randf() > 0.75:
+			continue
+		var ci := cave.chamber_at(sk)
+		if ci == -1:
+			continue
+		var best: Array = []
+		var bd := 3.5
+		for attempt in 16:
+			var spot := _angler_spot_in(ci, TAU * float(attempt) / 16.0 + rng.randf() * 0.3)
+			if spot.is_empty():
+				continue
+			var lure: Vector3 = (spot[0] as Vector3) + (spot[1] as Vector3) * 2.4
+			var d := Vector2(lure.x - sk.x, lure.z - sk.z).length()
+			if d < bd:
+				bd = d
+				best = spot
+		if not best.is_empty():
+			angler_spots.append(best)
 	var cands: Array = []
 	for i in cave.chambers.size():
 		var c: Dictionary = cave.chambers[i]
@@ -376,35 +400,44 @@ func _pick_anglers() -> void:
 	for ci in cands:
 		if angler_spots.size() >= want:
 			break
-		var c: Dictionary = cave.chambers[ci]
-		var cp: Vector3 = c["pos"]
-		var start := Vector3(cp.x, float(c["floor"]) + 1.4, cp.z)
-		if not cave.is_open(start, 0.8):
-			continue
 		for attempt in 6:
-			var ang := rng.randf() * TAU
-			var dir := Vector3(cos(ang), 0, sin(ang))
-			var w := _wall_point(start, dir, 15.0)
-			if w.is_empty():
-				continue
-			var hit: Vector3 = w[0]
-			if hit.distance_to(start) < 2.6:
-				continue
-			var face := -dir
-			# Lying on the floor with its back end pushed into the base of the wall.
-			var body := hit + face * 0.7
-			var fd := cave.trace(body, Vector3.DOWN, 6.0)
-			if fd > 5.5:
-				continue
-			body.y -= fd - 0.3
-			if not cave.is_open(body + Vector3(0, 0.3, 0) + face * 0.8, 0.45):
-				continue
-			# The lure must hang over open floor in front of it.
-			var lure := body + face * 2.4 + Vector3.UP * 0.3
-			if not cave.is_open(lure, 0.5) or not cave.is_open(body + Vector3.UP * 1.4, 0.4):
-				continue
-			angler_spots.append([body, face])
-			break
+			var spot := _angler_spot_in(ci, rng.randf() * TAU)
+			if not spot.is_empty():
+				angler_spots.append(spot)
+				break
+
+
+## A place in chamber `ci` for an anglerfish: hanging in the water a metre off the floor with its
+## tail to the wall, facing into the room, its lure 2.4 m out in front over open floor.
+## Returns [body position, facing] or [].
+func _angler_spot_in(ci: int, ang: float) -> Array:
+	var c: Dictionary = cave.chambers[ci]
+	var cp: Vector3 = c["pos"]
+	var start := Vector3(cp.x, float(c["floor"]) + 1.4, cp.z)
+	if not cave.is_open(start, 0.8):
+		return []
+	var dir := Vector3(cos(ang), 0, sin(ang))
+	var w := _wall_point(start, dir, 15.0)
+	if w.is_empty():
+		return []
+	var hit: Vector3 = w[0]
+	if hit.distance_to(start) < 3.2:
+		return []
+	var face := -dir
+	var body := hit + face * 1.7
+	var fd := cave.trace(body, Vector3.DOWN, 6.0)
+	if fd > 5.5:
+		return []
+	body.y -= fd - 1.0
+	if not cave.is_open(body, 0.85) or not cave.is_open(body + face * 1.0, 0.6):
+		return []
+	var lure := body + face * 2.4 + Vector3.DOWN * 0.4
+	if not cave.is_open(lure, 0.45) or not cave.is_open(body + Vector3.UP * 1.3, 0.4):
+		return []
+	for e in angler_spots:
+		if (e[0] as Vector3).distance_to(body) < 6.0:
+			return []
+	return [body, face]
 
 
 func _shuffle(a: Array) -> void:
@@ -447,7 +480,7 @@ func _old_lines() -> void:
 		var ties: Array = []
 		for p in pts:
 			var q: Vector3 = p
-			if not cave.is_open(q, 0.2):
+			if not cave.is_open(q, 0.2) or Vector2(q.x, q.z).distance_to(Cave.HOLE) < 5.5:
 				continue
 			var down := cave.trace(q, Vector3.DOWN, 6.0)
 			ties.append(q + Vector3.DOWN * maxf(down - rng.randf_range(0.3, 0.8), 0.0))

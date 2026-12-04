@@ -546,11 +546,11 @@ func _build_screen(pmat: Material) -> void:
 
 # ------------------------------------------------------------------ lever
 
-## The lever has two resting positions and stays where you put it: pushed UP (away from you)
-## while the bell is docked or rising, pulled DOWN (towards you) while it's going down or on the
-## bottom. Lowering the bell = pull it down; raising it = push it back up.
-const LEVER_UP := 40.0
-const LEVER_DOWN := -45.0
+## The lever has two resting positions and stays where you put it: pointing UP while the bell is
+## docked or rising, pulled over towards you and DOWN while it's going down or on the bottom.
+## Lowering the bell = pull it down; raising it = push it back up.
+const LEVER_UP := -12.0      # handle pointing up (tipped a touch towards you)
+const LEVER_DOWN := -165.0   # pulled over towards you and down
 
 
 func _lever_angle_for_state() -> float:

@@ -59,89 +59,267 @@ func setup(w: World, s: CaveSite, body_pos: Vector3, facing: Vector3) -> void:
 	_build_lure()
 
 
+const JAW_IDLE := -0.22     # always a little agape
+const JAW_WIDE := -0.8
+const JAW_SHUT := 0.03
+
+var _fins: Array = []          # [Node3D, axis, phase, amplitude]
+
+
+## A deep-sea anglerfish: a huge head that is nearly all mouth, a jutting lower jaw lined with
+## long glassy fangs (more fangs hanging from the upper jaw), small dull eyes, a body that tapers
+## to a fanned tail, spiny dorsal fins, fan-shaped pectoral fins with red-tipped rays. Brown and
+## ochre, banded and wrinkled (Shaders.angler_skin). Faces -Z; about 3 m nose to tail.
 func _build_fish() -> void:
-	# A goosefish-like ambusher: a wide, flat head that is nearly all mouth, an underbite lined with
-	# needle teeth, warts and a fringe of skin flaps, mottled like the limestone it lies against.
-	# Faces -Z; the tail end disappears into the wall.
 	_fish = Node3D.new()
 	add_child(_fish)
 	var r := RandomNumberGenerator.new()
 	r.seed = _rng.seed + 5
-	var pale := Color(0.42, 0.39, 0.33)
-	var dark := Color(0.2, 0.17, 0.13)
-	var mott := func() -> Color: return pale.lerp(dark, r.randf() * 0.8)
-	var mat := StandardMaterial3D.new()
-	mat.vertex_color_use_as_albedo = true
-	mat.roughness = 0.8
+	var skin := Shaders.angler_skin()
+	var skin_col := Color(0.74, 0.46, 0.22, 1.0)
+	var dark := Color(0.42, 0.25, 0.12, 1.0)
+	var belly := Color(0.84, 0.64, 0.4, 1.0)
+	var tooth := Color(0.78, 0.76, 0.68, 0.0)
+	var gullet := Color(0.14, 0.03, 0.03, 0.0)
+	# --- Body: a loft of elliptical rings, nose (upper lip) to tail.
+	# [z, half width, half height, centre y]
+	var prof := [[-0.62, 0.62, 0.36, 0.30], [-0.45, 0.8, 0.55, 0.25], [-0.2, 0.9, 0.75, 0.18],
+		[0.15, 0.88, 0.82, 0.12], [0.5, 0.75, 0.72, 0.08], [0.85, 0.56, 0.56, 0.06],
+		[1.2, 0.38, 0.42, 0.05], [1.5, 0.24, 0.3, 0.05], [1.78, 0.13, 0.2, 0.05], [1.95, 0.07, 0.12, 0.05]]
 	var k := MeshKit.new()
-	k.sphere(1.0, Transform3D(Basis().scaled(Vector3(1.2, 0.4, 0.95)), Vector3(0, 0.1, 0.05)), pale.lerp(dark, 0.45), 8, 14)   # head
-	k.sphere(0.75, Transform3D(Basis().scaled(Vector3(1.0, 0.55, 1.5)), Vector3(0, 0.08, 1.05)), dark.lerp(pale, 0.3), 7, 12)  # body
-	k.sphere(0.4, Transform3D(Basis().scaled(Vector3(0.8, 0.6, 1.2)), Vector3(0, 0.05, 2.0)), dark, 5, 8)                    # tail
-	# Warts and lumps all over the top.
-	for i in 34:
-		var a := r.randf() * TAU
-		var d := sqrt(r.randf())
-		var lp := Vector3(cos(a) * d * 1.1, 0.0, sin(a) * d * 1.6 + 0.3)
-		lp.y = 0.12 + 0.42 * sqrt(maxf(1.0 - (lp.x / 1.2) * (lp.x / 1.2) - ((lp.z - 0.3) / 1.6) * ((lp.z - 0.3) / 1.6), 0.0))
-		k.rock(r.randf_range(0.05, 0.14), Transform3D(Basis(), lp), mott.call().darkened(r.randf() * 0.3), r.randi(), 3, 5, 0.45)
-	# Upper lip: a fleshy rim around the front of the head, with down-pointing needle teeth.
-	var prev_rim := Vector3.ZERO
-	for i in 19:
-		var a2 := lerpf(-1.25, 1.25, float(i) / 18.0)
-		var rim := Vector3(sin(a2) * 1.12, 0.02, -0.12 - cos(a2) * 0.78)
-		if i > 0:
-			k.rod(prev_rim, rim, 0.065, 0.065, dark.lerp(Color(0.3, 0.12, 0.1), 0.3), 5, false)
-		prev_rim = rim
-		var l := 0.1 + 0.12 * (1.0 - absf(a2) / 1.25) + r.randf() * 0.06
-		k.cylinder(0.02, 0.0, l, Transform3D(Basis(Vector3.RIGHT, PI - 0.35), rim + Vector3(0, -l * 0.5, 0.05)), Color(0.78, 0.75, 0.64), 4)
-	# Skin flaps all along the sides of the head (they break up its outline against the rock).
-	for i in 22:
-		var side := -1.0 if i % 2 == 0 else 1.0
-		var zz := lerpf(-0.6, 1.4, float(i / 2) / 10.0)
-		var xx := side * (1.15 - maxf(zz - 0.4, 0.0) * 0.25)
-		var fl2 := r.randf_range(0.1, 0.25)
-		k.cylinder(0.05, 0.01, fl2, Transform3D(Basis(Vector3.FORWARD, side * 1.2), Vector3(xx, -0.05, zz)), mott.call(), 4)
-	# Small dull eyes up top, set back.
+	var st := _loft(prof, 18, skin_col, belly)
+	# Gullet: the open throat behind the lips (dark, so the mouth reads as a hole).
+	k.sphere(0.6, Transform3D(Basis().scaled(Vector3(1.25, 0.55, 0.7)), Vector3(0, 0.02, -0.38)), gullet, 6, 10)
+	# Upper jaw fangs: long, glassy, hanging and curving back in, longest at the front.
+	for t in 10:
+		var a := lerpf(-1.15, 1.15, (float(t) + r.randf_range(-0.3, 0.3)) / 9.0)
+		var rim := Vector3(sin(a) * 0.6, 0.0, -0.6 + (1.0 - cos(a)) * 0.35)
+		# A few long fangs among shorter ones, set at odd angles.
+		var l := (0.12 + 0.3 * pow(1.0 - absf(a) / 1.2, 1.5)) * (r.randf_range(1.3, 1.7) if t % 3 == 1 else r.randf_range(0.5, 0.9))
+		var tilt := Vector3(r.randf_range(-0.25, 0.25), -1.0, r.randf_range(0.2, 0.55)).normalized()
+		_fang(k, rim, tilt, l, tooth)
+	# Eyes: small, dull, set high and back on the head.
 	for sx in [-1.0, 1.0]:
-		k.sphere(0.07, Transform3D(Basis(), Vector3(float(sx) * 0.35, 0.55, -0.15)), dark, 4, 6)
-		k.sphere(0.035, Transform3D(Basis(), Vector3(float(sx) * 0.35, 0.6, -0.2)), Color(0.45, 0.42, 0.25), 3, 5)
-		# Pectoral fins resting on the floor like arms.
-		k.sphere(0.4, Transform3D(Basis(Vector3.UP, float(sx) * 0.5).scaled(Vector3(0.55, 0.12, 0.9)), Vector3(float(sx) * 1.15, -0.28, 0.45)), dark.lerp(pale, 0.2), 4, 8)
-	# Dark gullet behind the lips.
-	k.sphere(0.8, Transform3D(Basis().scaled(Vector3(1.2, 0.32, 0.6)), Vector3(0, -0.05, -0.35)), Color(0.08, 0.02, 0.02), 6, 10)
+		k.sphere(0.075, Transform3D(Basis(), Vector3(float(sx) * 0.58, 0.62, -0.28)), Color(0.5, 0.42, 0.3, 0.0), 5, 7)
+		k.sphere(0.048, Transform3D(Basis(), Vector3(float(sx) * 0.62, 0.64, -0.31)), Color(0.04, 0.04, 0.05, 0.0), 4, 6)
 	var mi := MeshInstance3D.new()
-	mi.mesh = k.commit()
-	mi.material_override = mat
+	mi.mesh = st
+	mi.material_override = skin
 	_fish.add_child(mi)
-	# Lower jaw: juts out past the upper one (an underbite), teeth up, a fringe of skin flaps.
+	var mi2 := MeshInstance3D.new()
+	mi2.mesh = k.commit()
+	mi2.material_override = skin
+	_fish.add_child(mi2)
+	# --- Lower jaw: a deep scoop that juts out past the upper jaw (an underbite), its rim lined
+	# with the longest fangs, pointing up and back. Hinged under the eyes.
 	_jaw = Node3D.new()
-	_jaw.position = Vector3(0, -0.12, 0.35)
+	_jaw.position = Vector3(0, -0.05, 0.05)
 	_fish.add_child(_jaw)
 	var kj := MeshKit.new()
-	kj.sphere(1.0, Transform3D(Basis().scaled(Vector3(1.22, 0.22, 0.95)), Vector3(0, -0.12, -0.55)), pale.lerp(dark, 0.25), 6, 14)
-	for i in 17:
-		var a3 := lerpf(-1.3, 1.3, float(i) / 16.0)
-		var rim2 := Vector3(sin(a3) * 1.18, 0.0, -0.5 - cos(a3) * 0.98)
-		var l2 := 0.14 + 0.13 * (1.0 - absf(a3) / 1.3) + r.randf() * 0.05
-		kj.cylinder(0.024, 0.0, l2, Transform3D(Basis(Vector3.RIGHT, 0.3), rim2 + Vector3(0, l2 * 0.45, 0.04)), Color(0.9, 0.87, 0.76), 4)
-		# Fringe: little flaps of skin hanging off the jaw edge (they break up its outline).
-		var fl := r.randf_range(0.08, 0.2)
-		kj.cylinder(0.035, 0.01, fl, Transform3D(Basis(), rim2 * 1.04 + Vector3(0, -0.12 - fl * 0.5, 0)), mott.call(), 4)
-	var jmi := MeshInstance3D.new()
-	jmi.mesh = kj.commit()
-	jmi.material_override = mat
-	_jaw.add_child(jmi)
-	# Rod segments (posed every frame from the head to the lure).
+	var sj := _scoop(r, skin_col, belly, gullet)
+	for t in 12:
+		var a2 := lerpf(-1.25, 1.25, (float(t) + r.randf_range(-0.3, 0.3)) / 11.0)
+		var rim2 := Vector3(sin(a2) * 0.78, 0.04 + (1.0 - absf(a2) / 1.3) * 0.1, -1.0 + (1.0 - cos(a2)) * 0.55)
+		var l2 := (0.14 + 0.36 * pow(1.0 - absf(a2) / 1.3, 1.3)) * (r.randf_range(1.25, 1.6) if t % 3 == 0 else r.randf_range(0.5, 0.95))
+		var tilt2 := Vector3(r.randf_range(-0.3, 0.3), 1.0, r.randf_range(0.1, 0.5)).normalized()
+		_fang(kj, rim2, tilt2, l2, tooth)
+	var jm := MeshInstance3D.new()
+	jm.mesh = sj
+	jm.material_override = skin
+	_jaw.add_child(jm)
+	var jm2 := MeshInstance3D.new()
+	jm2.mesh = kj.commit()
+	jm2.material_override = skin
+	_jaw.add_child(jm2)
+	_jaw.rotation.x = JAW_IDLE
+	# --- Fins (each on its own node so they can wave).
+	var fin_col := Color(0.7, 0.42, 0.2, 0.35)
+	var fin_tip := Color(0.85, 0.3, 0.15, 0.35)
+	# Tail: a broad fan.
+	_add_fin(Vector3(0, 0.05, 1.92), Basis(Vector3.RIGHT, 0.0), 0.85, 1.5, 11, fin_col, fin_tip, r, Vector3.UP, 0.0, 0.35)
+	# Spiny dorsal fins along the back.
+	# (the fan lies in its local YZ plane, rays along +Z: tip it up so they rake up and back)
+	_add_fin(Vector3(0, 0.6, 0.7), Basis(Vector3.RIGHT, -0.9), 0.55, 0.9, 9, fin_col, fin_tip, r, Vector3.UP, 1.0, 0.1)
+	_add_fin(Vector3(0, 0.4, 1.3), Basis(Vector3.RIGHT, -0.6), 0.4, 0.8, 7, fin_col, fin_tip, r, Vector3.UP, 1.6, 0.1)
+	# Pectoral fins: fans out to the sides, swept back.
+	for sx in [-1.0, 1.0]:
+		_add_fin(Vector3(float(sx) * 0.62, -0.15, 0.55), Basis(Vector3.UP, float(sx) * 0.9) * Basis(Vector3.FORWARD, float(sx) * 1.2), 0.55, 1.3, 9, fin_col, fin_tip, r, Vector3.UP, float(sx) * 0.8, 0.3)
+		# Small pelvic fins underneath.
+		_add_fin(Vector3(float(sx) * 0.3, -0.55, 0.35), Basis(Vector3.UP, float(sx) * 0.5) * Basis(Vector3.FORWARD, float(sx) * 2.4), 0.3, 1.0, 6, fin_col, fin_tip, r, Vector3.UP, 2.0, 0.2)
+	_build_rod()
+
+
+## Loft elliptical rings into a closed body (front ring is the upper lip; capped dark inside).
+func _loft(prof: Array, segs: int, top: Color, under: Color) -> ArrayMesh:
+	var stt := SurfaceTool.new()
+	stt.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var rings: Array = []
+	var gullet := Color(0.16, 0.04, 0.03, 0.0)
+	for e in prof:
+		var ring: Array = []
+		var z := float(e[0])
+		# Towards the front, the underside of the head is the roof of the open mouth: pulled up
+		# into a dark palate, so from the front or below you look into a gaping maw.
+		var f := clampf((0.25 - z) / 0.7, 0.0, 1.0)
+		for sd in segs + 1:
+			var a := TAU * float(sd) / segs
+			var y := float(e[3]) + cos(a) * float(e[2])
+			var x := sin(a) * float(e[1])
+			var nrm := Vector3(sin(a) / float(e[1]), cos(a) / float(e[2]), 0.0).normalized()
+			var c := top.lerp(under, smoothstep(0.2, -0.6, cos(a)))
+			if cos(a) < -0.15 and f > 0.0:
+				var k := f * smoothstep(-0.15, -0.6, cos(a))
+				y = lerpf(y, float(e[3]) + float(e[2]) * 0.05, k)
+				x *= lerpf(1.0, 0.9, k)
+				nrm = nrm.lerp(Vector3.DOWN, k).normalized()
+				c = c.lerp(gullet, k)
+			ring.append([Vector3(x, y, z), nrm, c])
+		rings.append(ring)
+	for ri in rings.size() - 1:
+		for sd in segs:
+			var a0: Array = rings[ri][sd]
+			var a1: Array = rings[ri][sd + 1]
+			var b0: Array = rings[ri + 1][sd]
+			var b1: Array = rings[ri + 1][sd + 1]
+			for v in [a0, b0, a1, a1, b0, b1]:
+				stt.set_color(v[2])
+				stt.set_normal(v[1])
+				stt.add_vertex(v[0])
+	# Tail tip cap.
+	var last: Array = rings[rings.size() - 1]
+	var tip := Vector3(0, float(prof[prof.size() - 1][3]), float(prof[prof.size() - 1][0]) + 0.05)
+	for sd in segs:
+		for v in [last[sd], [tip, Vector3.BACK, top], last[sd + 1]]:
+			stt.set_color(v[2])
+			stt.set_normal(v[1])
+			stt.add_vertex(v[0])
+	return stt.commit()
+
+
+## The lower jaw: a U-shaped scoop (open at the top), widest at the hinge, its front edge
+## curling up past the upper lip.
+func _scoop(_r: RandomNumberGenerator, outside: Color, under: Color, inside: Color) -> ArrayMesh:
+	var stt := SurfaceTool.new()
+	stt.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var n_along := 9
+	var n_round := 12
+	var outer: Array = []
+	var inner: Array = []
+	for i in n_along + 1:
+		var t := float(i) / n_along            # 0 hinge .. 1 chin
+		var z := lerpf(0.05, -1.0, t)
+		var hw := lerpf(0.9, 0.55, t * t)
+		var dep := lerpf(0.55, 0.22, t)
+		var lift := t * t * 0.18                # the chin curls up
+		var ro: Array = []
+		var rin: Array = []
+		for j in n_round + 1:
+			var a := lerpf(-PI * 0.5, PI * 0.5, float(j) / n_round)
+			var po := Vector3(sin(a) * hw, -cos(a) * dep + lift, z)
+			var pi_ := Vector3(sin(a) * hw * 0.88, -cos(a) * dep * 0.8 + lift + 0.03, z)
+			var nrm := Vector3(sin(a) / hw, -cos(a) / dep, 0.0).normalized()
+			ro.append([po, nrm, outside.lerp(under, 0.5 + 0.5 * cos(a))])
+			rin.append([pi_, -nrm, inside])
+		outer.append(ro)
+		inner.append(rin)
+	for grid in [outer, inner]:
+		for i in n_along:
+			for j in n_round:
+				var a0: Array = grid[i][j]
+				var a1: Array = grid[i][j + 1]
+				var b0: Array = grid[i + 1][j]
+				var b1: Array = grid[i + 1][j + 1]
+				var order := [a0, b0, a1, a1, b0, b1] if grid == outer else [a0, a1, b0, a1, b1, b0]
+				for v in order:
+					stt.set_color(v[2])
+					stt.set_normal(v[1])
+					stt.add_vertex(v[0])
+	# The lip joining outer and inner skin along the top edge.
+	for i in n_along:
+		for side in [0, n_round]:
+			var o0: Array = outer[i][side]
+			var o1: Array = outer[i + 1][side]
+			var i0: Array = inner[i][side]
+			var i1: Array = inner[i + 1][side]
+			for v in [o0, i0, o1, o1, i0, i1]:
+				stt.set_color(outside.darkened(0.2))
+				stt.set_normal(Vector3.UP)
+				stt.add_vertex(v[0])
+	# The chin.
+	var cl: Array = outer[n_along]
+	var ci: Array = inner[n_along]
+	for j in n_round:
+		for v in [cl[j], ci[j], cl[j + 1], cl[j + 1], ci[j], ci[j + 1]]:
+			stt.set_color(outside.darkened(0.15))
+			stt.set_normal(Vector3.FORWARD)
+			stt.add_vertex(v[0])
+	return stt.commit()
+
+
+## A long glassy fang growing from `root` along `dir`, curving back towards the throat.
+func _fang(k: MeshKit, root: Vector3, dir: Vector3, l: float, c: Color) -> void:
+	var curve := Vector3(0, 0, 0.35) * l
+	var mid := root + dir * l * 0.55 + curve * 0.3
+	var tip := root + dir * l + curve
+	k.rod(root, mid, 0.022 + l * 0.03, 0.014 + l * 0.02, c, 5, false)
+	k.rod(mid, tip, 0.014 + l * 0.02, 0.002, c, 5, false)
+
+
+## A fan fin: bony rays spreading from a root, a thin membrane between them, the ray tips sticking
+## out past it as spines; red towards the edge.
+func _add_fin(at: Vector3, b: Basis, length: float, spread: float, rays: int, col: Color, tip: Color, r: RandomNumberGenerator, wave_axis: Vector3, phase: float, amp: float) -> void:
+	var node := Node3D.new()
+	node.position = at
+	node.basis = b
+	_fish.add_child(node)
+	var stt := SurfaceTool.new()
+	stt.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var ends: Array = []
+	for i in rays:
+		var a := lerpf(-spread * 0.5, spread * 0.5, float(i) / maxf(rays - 1, 1))
+		var l := length * (0.75 + 0.25 * cos(a * 2.0 / maxf(spread, 0.01))) * r.randf_range(0.9, 1.1)
+		ends.append(Vector3(0, sin(a) * l, cos(a) * l))
+	# Membrane (a little short of the ray tips, with a scalloped edge).
+	for i in rays - 1:
+		var e0: Vector3 = ends[i] * 0.86
+		var e1: Vector3 = ends[i + 1] * 0.86
+		var dip := (e0 + e1) * 0.5 * 0.88
+		for tri in [[Vector3.ZERO, e0, dip], [Vector3.ZERO, dip, e1]]:
+			for v in tri:
+				var vv: Vector3 = v
+				stt.set_color(col.lerp(tip, clampf(vv.length() / length, 0.0, 1.0)))
+				stt.set_normal(Vector3.RIGHT)
+				stt.add_vertex(vv)
+	var mi := MeshInstance3D.new()
+	mi.mesh = stt.commit()
+	mi.material_override = Shaders.angler_skin(true)
+	node.add_child(mi)
+	# Rays (spines).
+	var k := MeshKit.new()
+	for e in ends:
+		k.rod(Vector3.ZERO, e, 0.012, 0.002, tip.darkened(0.2), 4, false)
+	var rm := MeshInstance3D.new()
+	rm.mesh = k.commit()
+	rm.material_override = Shaders.angler_skin()
+	node.add_child(rm)
+	_fins.append([node, wave_axis, phase, amp, node.basis])
+
+
+
+## The illicium: a long fleshy rod growing from the forehead (posed every frame, head to lure).
+func _build_rod() -> void:
 	var rm := StandardMaterial3D.new()
-	rm.albedo_color = Color(0.2, 0.18, 0.15)
-	rm.roughness = 0.6
-	var cm := CylinderMesh.new()
-	cm.top_radius = 0.012
-	cm.bottom_radius = 0.016
-	cm.height = 1.0
-	cm.radial_segments = 5
-	cm.rings = 1
-	for i in 8:
+	rm.albedo_color = Color(0.48, 0.3, 0.16)
+	rm.roughness = 0.5
+	var n := 12
+	for i in n:
+		var t := float(i) / n
+		var cm := CylinderMesh.new()
+		cm.bottom_radius = lerpf(0.04, 0.012, t)
+		cm.top_radius = lerpf(0.04, 0.012, t + 1.0 / n)
+		cm.height = 1.0
+		cm.radial_segments = 6
+		cm.rings = 1
 		var seg := MeshInstance3D.new()
 		seg.mesh = cm
 		seg.material_override = rm
@@ -208,7 +386,7 @@ func facing() -> Vector3:
 
 
 func _mouth() -> Vector3:
-	return _fish.global_transform * Vector3(0, 0, -0.9)
+	return _fish.global_transform * Vector3(0, 0.0, -0.95)
 
 
 func _process(delta: float) -> void:
@@ -225,18 +403,19 @@ func _process(delta: float) -> void:
 	var lit := state == S.IDLE or state == S.TELEGRAPH
 	match state:
 		S.IDLE:
-			_jaw.rotation.x = lerpf(_jaw.rotation.x, 0.06 + sin(_t * 0.7) * 0.03, delta * 2.0)
+			_jaw.rotation.x = lerpf(_jaw.rotation.x, JAW_IDLE + sin(_t * 0.7) * 0.04, delta * 2.0)
 			var to := pp - _mouth()
 			if Dev.monsters and not p.dead and p.head_under and to.length() < Balance.ANGLER_STRIKE_RANGE and to.normalized().dot(face) > 0.1:
 				_enter(S.TELEGRAPH)
 				Sfx.play_at("angler_creak", world, _mouth(), -4.0, _rng.randf_range(0.9, 1.1), 15.0)
 		S.TELEGRAPH:
-			_jaw.rotation.x = lerpf(_jaw.rotation.x, 0.25, delta * 3.0)
+			_jaw.rotation.x = lerpf(_jaw.rotation.x, JAW_WIDE * 0.6, delta * 3.0)
 			if _state_t >= Balance.ANGLER_TELEGRAPH:
 				_strike()
 		S.STRIKE:
 			var k := clampf(_state_t / 0.22, 0.0, 1.0)
-			_jaw.rotation.x = lerpf(0.25, 1.05, k)
+			# Gape wide on the way in, snap shut at the end.
+			_jaw.rotation.x = lerpf(JAW_WIDE, JAW_SHUT, smoothstep(0.55, 1.0, k)) if k > 0.3 else lerpf(JAW_WIDE * 0.6, JAW_WIDE, k / 0.3)
 			_fish.position = _lunge * sin(k * PI * 0.5)
 			if not _strike_hit and k > 0.5 and _mouth().distance_to(pp) < 1.4 and not p.dead:
 				_strike_hit = true
@@ -248,7 +427,7 @@ func _process(delta: float) -> void:
 		S.RETURN:
 			var k2 := clampf(_state_t / 0.9, 0.0, 1.0)
 			_fish.position = _lunge * (1.0 - k2)
-			_jaw.rotation.x = lerpf(1.05, 0.06, k2)
+			_jaw.rotation.x = lerpf(JAW_SHUT, JAW_IDLE, k2)
 			if k2 >= 1.0:
 				_enter(S.COOLDOWN)
 		S.COOLDOWN:
@@ -262,6 +441,13 @@ func _process(delta: float) -> void:
 		S.DEAD:
 			_fish.rotation.z = lerpf(_fish.rotation.z, 2.6, delta * 0.8)
 			_fish.position = _fish.position.lerp(Vector3(0, -0.6, -0.8), delta * 0.5)
+	# Fins ripple; the fish hangs in the water, rising and falling a little.
+	var fin_speed := 3.0 if state == S.STRIKE or state == S.RETURN else 1.0
+	for f in _fins:
+		var fn: Node3D = f[0]
+		fn.basis = (f[4] as Basis) * Basis(f[1], sin(_t * 1.6 * fin_speed + float(f[2])) * float(f[3]))
+	if state == S.IDLE or state == S.TELEGRAPH or state == S.COOLDOWN:
+		_fish.position = _fish.position.lerp(Vector3(0, sin(_t * 0.6) * 0.06, 0), delta * 2.0)
 	# The lure: bobs a little, twitches before a strike, goes dark when the fish isn't fishing.
 	var bob := Vector3(sin(_t * 1.1) * 0.03, sin(_t * 1.7) * 0.05, cos(_t * 0.9) * 0.03)
 	if state == S.TELEGRAPH:
@@ -280,7 +466,7 @@ func _process(delta: float) -> void:
 func _strike() -> void:
 	# Lunge at where you are right now (it can reach about 3 m out of its hole).
 	var pp := world.player.global_position + Vector3(0, 0.9, 0)
-	var rest_mouth := Vector3(0, 0, -0.9)
+	var rest_mouth := Vector3(0, 0, -0.95)
 	_lunge = (to_local(pp) - rest_mouth).limit_length(3.0)
 	if _lunge.z > 0.0:
 		_lunge.z = 0.0          # never backwards into the wall
@@ -296,7 +482,7 @@ func _enter(s: S) -> void:
 
 ## The rod: from the top of the head, arching up and out, then down to the lure.
 func _update_rod() -> void:
-	var base := _fish.global_transform * Vector3(0, 0.55, -0.45)
+	var base := _fish.global_transform * Vector3(0, 0.86, -0.25)
 	var tip := _lure.global_position + Vector3(0, 0.16, 0)
 	var ctrl := base.lerp(tip, 0.35) + Vector3.UP * 1.1
 	var prev := base

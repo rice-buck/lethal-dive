@@ -76,8 +76,12 @@ func setup(w: World, s: CaveSite, c: Cave, half: Vector2, idx: int) -> void:
 	_update_body(0.0)
 
 
+## Each olm has its own sector of the cave (they overlap a little), plus the middle around the hole.
 func _in_half(p: Vector3) -> bool:
-	return Vector2(p.x - Cave.HOLE.x, p.z - Cave.HOLE.y).dot(side_dir) > -12.0
+	var off := Vector2(p.x - Cave.HOLE.x, p.z - Cave.HOLE.y)
+	if off.length() < 20.0:
+		return true
+	return off.normalized().dot(side_dir) > cos(deg_to_rad(80.0))
 
 
 func _spawn_node() -> int:
@@ -85,9 +89,11 @@ func _spawn_node() -> int:
 	var bd := -INF
 	for i in (_graph[0] as Array).size():
 		var p: Vector3 = _graph[0][i]
-		if not _in_half(p) or _graph[2][i] == -1:
+		if not _in_half(p) or _graph[2][i] == -1 or not cave.big_main(i):
 			continue
-		var score := Vector2(p.x, p.z).distance_to(Cave.HOLE) * 0.5 - p.y * 0.3 + _rng.randf() * 30.0
+		# Out in the middle reaches of its sector (not right by the bell, not off in a far corner).
+		var hd := Vector2(p.x, p.z).distance_to(Cave.HOLE)
+		var score := -absf(hd - 55.0) + _rng.randf() * 25.0
 		if score > bd:
 			bd = score
 			best = i
@@ -425,6 +431,22 @@ func _pick_roam() -> void:
 				seen[e[0]] = true
 				q.append(e[0])
 	var reach: Array = seen.keys()
+	# It feels divers in the water (fins, bubbles, the bell's clank) and often prowls towards
+	# where they are, roughly. That's what brings it to you.
+	var p := world.player if world != null else null
+	if p != null and not p.dead and p.head_under and _rng.randf() < Balance.OLM_PROWL_CHANCE:
+		var aim := p.global_position + Vector3(_rng.randf_range(-1, 1), 0, _rng.randf_range(-1, 1)) * Balance.OLM_PROWL_SLOP
+		var bestg := -1
+		var bd := INF
+		for g in reach:
+			var d0 := (nodes[g] as Vector3).distance_to(aim)
+			if d0 < bd and g != here:
+				bd = d0
+				bestg = g
+		if bestg != -1:
+			_path = cave.big_path(here, bestg)
+			if not _path.is_empty():
+				return
 	var good: Array = []
 	var ok: Array = []
 	for g in reach:
@@ -436,9 +458,18 @@ func _pick_roam() -> void:
 		if _in_half(gp):
 			good.append(g)
 	var pick: Array = good if not good.is_empty() else ok
-	if pick.is_empty():
-		# Marooned on a scrap of graph: head for the nearest node it can swim to.
-		_path = [here]
+	if pick.is_empty() or not cave.big_main(here):
+		# Marooned on a scrap of graph: make for the nearest node of the main network directly
+		# (the watchdog slips it through if the way is tight).
+		var bestm := -1
+		var bdm := INF
+		for i in nodes.size():
+			if cave.big_main(i):
+				var dm := (nodes[i] as Vector3).distance_squared_to(global_position)
+				if dm < bdm and dm > 1.0:
+					bdm = dm
+					bestm = i
+		_path = [bestm] if bestm != -1 else []
 		return
 	var goal: int = pick[_rng.randi() % pick.size()]
 	_path = cave.big_path(here, goal)

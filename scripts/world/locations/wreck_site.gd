@@ -13,6 +13,7 @@ const CELL := 3.0
 const HALF := 170.0
 
 var wreck: Wreck
+var mines: Array = []
 var divers: Array = []
 var diver: HauntedDiver          # the first one (old callers / tests)
 var noise := FastNoiseLite.new()
@@ -389,6 +390,54 @@ func start_dive() -> void:
 		divers.append(d)
 	diver = divers[0] if not divers.is_empty() else null
 	_groan_t = 6.0
+	_spawn_mines()
+
+
+## Old sea mines moored around the wreck: in the open water off her sides and ends and over the
+## debris field, but never alongside the hull, near the bell or on the way from the bell to her.
+func _spawn_mines() -> void:
+	mines.clear()
+	var r := RandomNumberGenerator.new()
+	r.seed = _layout.seed + GameState.dives_done * 7919 + 11
+	var space := get_world_3d().direct_space_state
+	var tries := 0
+	while mines.size() < Balance.WRECK_MINES and tries < 600:
+		tries += 1
+		var x := r.randf_range(Wreck.BOW_TIP - 40.0, Wreck.STERN_TIP + 40.0)
+		var lz := r.randf_range(-Wreck.HB - 55.0, Wreck.HB + 55.0)
+		var wp := _wreck_xf * Vector3(x, 0.0, lz)
+		var lp := _wreck_xf.affine_inverse() * wp
+		if lp.x > Wreck.BOW_TIP - 10.0 and lp.x < Wreck.STERN_TIP + 10.0 and absf(lp.z) < Wreck.HB + 9.0:
+			continue          # alongside or over the hull: leave her approaches clear
+		if Vector2(wp.x, wp.z).distance_to(BELL_XZ) < 20.0:
+			continue
+		# The stretch of water between the bell and her side stays clear too.
+		if absf(wp.x - BELL_XZ.x) < 22.0 and wp.z > _wreck_xf.origin.z and wp.z < BELL_XZ.y + 8.0:
+			continue
+		var ground := height_at(wp.x, wp.z)
+		var fy := ground + r.randf_range(4.0, 18.0)
+		var ball := Vector3(wp.x, fy, wp.z)
+		var q := PhysicsShapeQueryParameters3D.new()
+		var sp := SphereShape3D.new()
+		sp.radius = 2.2
+		q.shape = sp
+		q.transform = Transform3D(Basis(), ball)
+		q.collision_mask = Layers.WORLD
+		if not space.intersect_shape(q, 1).is_empty():
+			continue
+		var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(ball, Vector3(wp.x, ground - 3.0, wp.z), Layers.WORLD))
+		if hit.is_empty() or absf((hit["position"] as Vector3).y - ground) > 1.5:
+			continue          # something other than the seabed underneath (debris, the hull)
+		var near := false
+		for m in mines:
+			if (m as SeaMine).center.distance_to(ball) < 16.0:
+				near = true
+		if near:
+			continue
+		var mine := SeaMine.new()
+		creatures_root.add_child(mine)
+		mine.setup(world, self, Vector3(wp.x, (hit["position"] as Vector3).y, wp.z), fy, r.randi())
+		mines.append(mine)
 
 
 func end_dive() -> void:

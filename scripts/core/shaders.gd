@@ -525,6 +525,55 @@ void fragment() {
 	return m
 
 
+## Anglerfish skin: COLOR.rgb is the base (brown/ochre, paler belly), COLOR.a how much of the
+## skin pattern shows (0 for teeth, eyes and gullet). Wrinkled bands running round the body,
+## dark mottling, a wet sheen. `fins` = thin and slightly see-through, double-sided.
+static func angler_skin(fins: bool = false) -> ShaderMaterial:
+	var m := _mat("angler_fin" if fins else "angler_skin", """
+shader_type spatial;
+render_mode %s;
+varying vec3 lp;
+float hash3(vec3 p) {
+	p = fract(p * 0.3183099 + vec3(0.1, 0.2, 0.3));
+	p *= 17.0;
+	return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
+}
+float vn3(vec3 x) {
+	vec3 i = floor(x);
+	vec3 f = fract(x);
+	f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(mix(hash3(i), hash3(i + vec3(1.0, 0.0, 0.0)), f.x), mix(hash3(i + vec3(0.0, 1.0, 0.0)), hash3(i + vec3(1.0, 1.0, 0.0)), f.x), f.y),
+		mix(mix(hash3(i + vec3(0.0, 0.0, 1.0)), hash3(i + vec3(1.0, 0.0, 1.0)), f.x), mix(hash3(i + vec3(0.0, 1.0, 1.0)), hash3(i + vec3(1.0, 1.0, 1.0)), f.x), f.y), f.z);
+}
+void vertex() { lp = VERTEX; }
+void fragment() {
+	float pat = COLOR.a;
+	float n = vn3(lp * 3.0);
+	// Wrinkles: bands round the body, wobbling.
+	float bands = sin(lp.z * 26.0 + n * 5.0 + sin(lp.y * 6.0) * 1.5) * 0.5 + 0.5;
+	float mott = smoothstep(0.45, 0.75, vn3(lp * 5.5 + vec3(7.0)));
+	vec3 c = COLOR.rgb;
+	c *= mix(1.0, 0.72 + 0.28 * bands, pat);
+	c = mix(c, c * 0.65, mott * pat * 0.55);
+	c *= mix(1.0, 0.9 + n * 0.2, pat);
+	ALBEDO = c;
+	ROUGHNESS = mix(0.55, 0.8, bands * pat);
+	SPECULAR = 0.4;
+	// Wrinkle relief.
+	float h = (bands * 0.006 + n * 0.004) * pat;
+	vec3 dpdx = dFdx(VERTEX);
+	vec3 dpdy = dFdy(VERTEX);
+	vec3 N = normalize(NORMAL);
+	vec3 r1 = cross(dpdy, N);
+	vec3 r2 = cross(N, dpdx);
+	float det = dot(dpdx, r1);
+	NORMAL = normalize(abs(det) * N - sign(det) * (dFdx(h) * r1 + dFdy(h) * r2) * 1.2);
+	%s
+}
+""" % ["cull_disabled" if fins else "cull_back", "BACKLIGHT = c * 0.6;" if fins else ""])
+	return m
+
+
 ## Wet calcite formations (stalactites, stalagmites, columns): pale, banded with growth rings,
 ## glistening, a hint of translucency at thin tips. Per-instance tint in COLOR.
 static func formation() -> ShaderMaterial:

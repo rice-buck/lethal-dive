@@ -238,7 +238,8 @@ Cave-only scrap: **Geode**, **Ammonite Fossil**, **Gold Nugget**, **Old Dive Lig
   pebbles ticking, look for the hairline crack at the root. Swim under one and it cracks, shakes for
   a second and drops (40 damage). Move sideways.
 
-**The olm.** Two of them, each roaming its own half of the cave: a blind white salamander seven metres
+**The olm.** Three of them, each roaming its own sector of the cave and often prowling towards
+wherever you are,: a blind white salamander seven metres
 long with blood-red gills. It has no eyes; it **hunts by sound**. It hears your finning (more when you
 sprint), every breath you exhale (your bubbles), your spear gun, scrap you drop, falling rock. Listen for
 its **clicking**; it lifts its head and sweeps it side to side when it's listening. When it has you it
@@ -246,12 +247,20 @@ comes fast and lunges (45). **Counter:** stop moving and **hold your breath (Q)*
 somewhere it can't follow: **squeezes, rifts and low crawls are too tight for it.** Spears drive it off
 (`BESTIARY OLM`).
 
-**The anglerfish.** Lies on the floor of quiet side rooms against the wall, mottled like the rock. From
+**The anglerfish.** Hangs in the dark at the back of quiet side rooms, tail to the wall: a huge
+head that's nearly all mouth, long glassy fangs. The lost divers at the end of the old lines mostly
+met one, and it's often still there. From
 its head a thin rod arches out over the floor, and on the end hangs its lure: a little trinket with
 **exactly the same drifting motes as scrap**, and even an "E: Pick up..." prompt. Reach for it, or swim
 up to it, and the jaws come out of the dark (80). **Tells:** it floats a hand above the floor and bobs,
 a thread runs up from it into the dark, right-click shows **???**, and there's a creak and a twitch just
 before it strikes. A spear makes it hide for a while; three kill it (`BESTIARY ANGLER`).
+
+**Sea mines (Shipwreck and Blue Hole).** Old contact mines on chains: around the wreck in the open
+water off her sides and ends, and in some of the bigger cave rooms. Never alongside the hull, by the
+bell or across the way between a room's entrances. Touch one and it goes off: instant death within
+about 4 m, heavy damage to 9 m, and every olm hears it. The chain clinks when you're close. A spear
+sets one off from a distance (`BESTIARY MINE`).
 
 ## Dev / sandbox mode
 

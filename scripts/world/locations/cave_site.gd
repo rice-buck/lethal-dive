@@ -20,6 +20,7 @@ var noise := FastNoiseLite.new()
 var olms: Array = []
 var anglers: Array = []
 var traps: Array = []
+var mines: Array = []
 var air_pockets: Array = []      # {chamber, center (Vector3: x, y_air, z), r: Vector2, reserve, stale_told}
 var guide_lines: Node3D
 var rubble_root: Node3D
@@ -93,8 +94,8 @@ func _build_bounds() -> void:
 
 
 func get_bell_landing_y() -> float:
-	var top := Vector3(BELL_XZ.x, Cave.SEABED_Y - 2.0, BELL_XZ.y)
-	return top.y - cave.trace(top, Vector3.DOWN, 40.0) + 0.15
+	# The level pad the cave carves out for the bell (Cave.PAD_Y).
+	return Cave.PAD_Y - 0.05
 
 
 func height_at(x: float, z: float) -> float:
@@ -182,7 +183,60 @@ func start_dive() -> void:
 	olms.clear()
 	anglers.clear()
 	traps.clear()
+	mines.clear()
 	_spawn_monsters()
+	_spawn_mines()
+
+
+## A few old sea mines moored in the bigger rooms (never in passages, never on the line between a
+## room's ways in and out, never near the bell): enough to make you look before you swim.
+func _spawn_mines() -> void:
+	var r := RandomNumberGenerator.new()
+	r.seed = _layout.seed + GameState.dives_done * 7919 + 5
+	var cands: Array = []
+	for i in cave.chambers.size():
+		var c: Dictionary = cave.chambers[i]
+		if c["kind"] == "chamber" and not c["air"] and c["size"] != "small" and int(c["depth"]) >= 1:
+			cands.append(i)
+	for i in range(cands.size() - 1, 0, -1):
+		var j := r.randi() % (i + 1)
+		var t = cands[i]
+		cands[i] = cands[j]
+		cands[j] = t
+	var want := Balance.CAVE_MINES
+	for ci in cands:
+		if mines.size() >= want:
+			break
+		var c: Dictionary = cave.chambers[ci]
+		var cp: Vector3 = c["pos"]
+		var rr: Vector3 = c["r"]
+		for attempt in 10:
+			var p := cp + Vector3(r.randf_range(-0.75, 0.75) * rr.x, r.randf_range(-0.3, 0.3) * rr.y, r.randf_range(-0.75, 0.75) * rr.z)
+			if Vector2(p.x, p.z).distance_to(BELL_XZ) < 16.0 or not cave.is_open(p, 2.0):
+				continue
+			var down := cave.trace(p, Vector3.DOWN, 20.0)
+			var up := cave.trace(p, Vector3.UP, 20.0)
+			if down >= 20.0:
+				continue
+			var floor_p := p + Vector3.DOWN * down
+			var fy := floor_p.y + clampf(r.randf_range(2.2, 5.0), 1.6, down + up - 1.6)
+			var ball := Vector3(p.x, fy, p.z)
+			if not cave.is_open(ball, 1.8) or decor._blocks_route(ball, 1.7, ball.y - 1.0, ball.y + 1.0):
+				continue
+			var near := false
+			for m in mines:
+				if (m as SeaMine).center.distance_to(ball) < 25.0:
+					near = true
+			for a in anglers:
+				if (a as Angler).lure_pos().distance_to(ball) < 6.0:
+					near = true
+			if near:
+				continue
+			var mine := SeaMine.new()
+			creatures_root.add_child(mine)
+			mine.setup(world, self, floor_p, fy, r.randi())
+			mines.append(mine)
+			break
 
 
 func end_dive() -> void:
@@ -193,12 +247,13 @@ func end_dive() -> void:
 
 
 func _spawn_monsters() -> void:
-	# Two olms, each roaming its own half of the cave (split across the hole).
+	# Olms, each with its own sector of the cave around the hole.
 	var ang := _layout.randf() * TAU
 	for i in Balance.OLM_COUNT:
 		var o := Olm.new()
 		creatures_root.add_child(o)
-		var dir := Vector2(cos(ang + PI * i), sin(ang + PI * i))
+		var a := ang + TAU * float(i) / float(Balance.OLM_COUNT)
+		var dir := Vector2(cos(a), sin(a))
 		o.setup(world, self, cave, dir, i)
 		olms.append(o)
 	# Anglers in quiet side rooms, more of them deeper.
