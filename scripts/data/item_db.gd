@@ -26,6 +26,12 @@ static func _ensure() -> void:
 	_def("brass_porthole",  "Brass Porthole",             40,  90,  14.0,  2, false, "porthole",  Color(0.8, 0.6, 0.25),       Vector3(0.44, 0.44, 0.14), true, "metal")
 	_def("pocket_watch",    "Pocket Watch",               60, 140,   0.3,  1, false, "pocketwatch", Color(0.95, 0.78, 0.3),     Vector3(0.14, 0.04, 0.16), true, "gold")
 	_def("ships_wheel",     "Ship's Wheel",               90, 180,  35.0,  5, true,  "wheel",     Color(0.42, 0.26, 0.12),      Vector3(1.0, 1.0, 0.18), true, "wood")
+	# Cave-only scrap (Phase 7).
+	_def("geode",           "Geode",                      45, 110,   9.0,  2, false, "geode",     Color(0.5, 0.45, 0.4),        Vector3(0.3, 0.26, 0.3), true, "plastic")
+	_def("ammonite",        "Ammonite Fossil",            50, 120,   7.0,  2, false, "ammonite",  Color(0.72, 0.62, 0.48),      Vector3(0.34, 0.32, 0.12), true, "porcelain")
+	_def("gold_nugget",     "Gold Nugget",                90, 170,   1.5,  1, false, "nugget",    Color(1.0, 0.78, 0.25),       Vector3(0.14, 0.1, 0.12), true, "gold")
+	_def("old_dive_light",  "Old Dive Light",             25,  55,   3.0,  1, false, "divelight", Color(0.95, 0.75, 0.1),       Vector3(0.12, 0.12, 0.36), true, "plastic")
+	_def("dive_computer",   "Lost Dive Computer",         60, 110,   0.5,  1, false, "divecomp",  Color(0.12, 0.13, 0.15),      Vector3(0.12, 0.05, 0.12), true, "plastic")
 	_def("flare",           "Flare",                       0,   0,   1.0,  1, false, "flare",     Color(0.85, 0.1, 0.08),       Vector3(0.1, 0.34, 0.1), false, "plastic")
 	# Equipment (Phase 5): not scrap, can't be sold. Left-click wearables to put them on.
 	_def("flippers",        "Flippers",                    0,   0,   3.0,  2, false, "flippers",  Color(0.08, 0.5, 0.7),        Vector3(0.36, 0.1, 0.62), false, "plastic")
@@ -34,6 +40,7 @@ static func _ensure() -> void:
 	_def("headlamp",        "Headlamp",                    0,   0,   0.5,  1, false, "headlamp",  Color(0.15, 0.15, 0.16),      Vector3(0.22, 0.12, 0.22), false, "plastic")
 	_def("headlamp_pro",    "Pro Headlamp",                0,   0,   0.8,  1, false, "headlamp",  Color(0.9, 0.6, 0.08),        Vector3(0.24, 0.14, 0.24), false, "plastic")
 	_def("spear_gun",       "Spear Gun",                   0,   0,   4.0,  2, false, "speargun",  Color(0.12, 0.13, 0.14),      Vector3(0.12, 0.22, 1.0), false, "metal")
+	_def("guide_reel",      "Guideline Reel",              0,   0,   1.5,  1, false, "reel",      Color(0.15, 0.15, 0.16),      Vector3(0.16, 0.22, 0.12), false, "plastic")
 	_def("spear_bundle",    "Spear Bundle (6)",            0,   0,   2.0,  1, false, "spears",    Color(0.7, 0.72, 0.74),       Vector3(0.12, 0.12, 0.8), false, "metal")
 
 	# Spawn weights per map. Harder maps = more valuable pools (wreck/depths used from Phase 6/7).
@@ -46,6 +53,10 @@ static func _ensure() -> void:
 			"porcelain_doll": 12, "ships_bell": 8, "toilet": 6, "laptop": 8, "captains_hat": 12,
 			"dad_mug": 8, "gold_tooth": 8, "bottle_message": 7, "mannequin_head": 6,
 			"brass_porthole": 12, "pocket_watch": 8, "ships_wheel": 5,
+		},
+		"cave": {
+			"geode": 14, "ammonite": 12, "gold_nugget": 7, "old_dive_light": 10, "dive_computer": 8,
+			"gold_tooth": 5, "pocket_watch": 3, "bottle_message": 4, "porcelain_doll": 2,
 		},
 		"depths": {
 			"treasure_chest": 6, "gold_tooth": 14, "ships_bell": 10, "porcelain_doll": 10,
@@ -102,6 +113,8 @@ static func create_item(id: String, rng: RandomNumberGenerator) -> Item:
 			it = SpearGun.new()
 		"spear_bundle":
 			it = SpearBundle.new()
+		"guide_reel":
+			it = GuideReel.new()
 		_:
 			it = Item.new()
 	it.setup(id, def, rng)

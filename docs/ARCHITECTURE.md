@@ -34,6 +34,24 @@ props), `WreckSite` (silt plain dug out under the hull, debris field, room-weigh
 can't leave; perception = ray LOS + FOV + hearing), `DiverSpear`, `Shaders.rust()`, and site routing
 (`GameState.next_site`, terminal ROUTE, `Balance.SITES`).
 
+Phase 7 (the Blue Hole): `Cave` (world/cave/cave.gd) is a seeded generator: a chamber/passage GRAPH first
+(chambers = clusters of noisy ellipsoids with flattened floors, passages = chains of elliptical capsules), then
+a signed distance field (smooth union of those primitives, negative = water; plus the seabed and the hole's
+throat) sampled on a sparse 0.75 m grid in 12 m chunks. Chunks are filled and meshed with surface nets on worker
+threads (`WorkerThreadPool.add_group_task`, one `CaveChunk` RefCounted per chunk), then committed on the main
+thread as one MeshInstance + ConcavePolygonShape each. CSG was tried and is far too slow (~12 ms per primitive).
+The same field answers runtime queries: `field`, `gradient`, `trace`, `is_open`, `chamber_at`, `passage_at`,
+`connected_without(passage)` (a collapse is only allowed if this stays true), and `big_graph` (the olms' path
+graph: chamber centres + bend points of passages ≥ 1.4 m). `CaveDecor` places formations by tracing the field
+(solid ones are kept off every passage route so a diver always fits), multimeshes for formations/crystals/
+glowworms, old lines, skeletons, angler/trap spots. `CaveSite` owns the dive loop: darkness (`cave_darkness`,
+`sun_factor`, read by UnderwaterFX), air bells (`water_level_at` / `air_pocket_at` / `breathe_pocket`: the
+player treats a bell's water line as the surface), collapses (`Rubble`), scrap placement, zones.
+Hearing: `World.noise_event(pos, radius)` + `Player.noise_radius()`; the olm reads both. `Olm` bends its body
+on the GPU like the moray (own ShaderMaterial per olm). `Angler` is in group "fake_scrap" (Player.scan answers
+it with ???). `Item.attention_fx()` is the shared mote effect (scrap and lures). `GuideReel` lays a `GuideLine`
+(rebuilt MeshKit mesh per tie-off + one live segment), ties off when the straight line would hit `Layers.WORLD`.
+
 Screen filter: `ScreenFilter` (ui/screen_filter.gd, CanvasLayer 2 created by main.gd: BackBufferCopy +
 full-screen `Shaders.screen_retro()`; above the 3D view and underwater overlay, below HUD/menus). Settings in
 user://settings.cfg.

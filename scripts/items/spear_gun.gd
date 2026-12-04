@@ -66,6 +66,8 @@ func use_item(player: Node) -> void:
 	sp.launch(p.world, self, from, fwd)
 	Sfx.play("spear_fire", p, -2.0, randf_range(0.95, 1.05))
 	p.add_trauma(0.18)
+	if p.head_under:
+		p.world.noise_event(p.global_position, Balance.NOISE_SPEAR)
 	_refresh_model()
 
 

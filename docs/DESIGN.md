@@ -68,7 +68,18 @@ dens and landmark placement all come from it; drop-off always west, landing plat
   field: fallen funnels, lifeboats, chairs, coal, suitcases, shoes. ~85% of scrap inside, weighted by room kind
   and depth. Wreck-only scrap: Brass Porthole, Pocket Watch, Ship's Wheel (2H). ROUTE on the terminal; the helm
   sails there (free until Phase 8 adds costs). You can switch site between dives; remaining dives carry over.
-- Depths (very dangerous, dark) — Phase 7.
+- Blue Hole caves (hard) — built in Phase 7, **generated per visit** (GameState.cave_seed). A blue hole in the
+  seabed (34 m) drops to the Entrance Cavern (~47 m, bell lands there). ~230 chambers (62% small, 28% medium,
+  ~9% big, a couple huge) spread ~90-140 m from the hole, drifting deeper with distance (target y = -50 - 0.42 x
+  horizontal distance) down to the Abyss (~-116 to -128 m) at the bottom of a 4.5 m shaft, ringed by its own rooms.
+  Passages: tunnel, big, low (1.1 m), rift (0.9 m wide), squeeze (a ~1 m slot in the middle), chimney, the shaft;
+  extra loop passages between nearby chambers make it a maze. Up to 9 air bells (medium rooms with a dome; 50 s
+  of air each). Old guidelines from lost divers (arrows point out), skeletons, crystal + glowworm grottos as
+  landmarks. Darkness: daylight fades 10-30 m from the hole axis; no sun below the seabed.
+  Decided with Rhys: very big and easy to get lost in; mostly small rooms; **no silt-outs, no bell pinger, no
+  depth-based air use** for now (distance from the bell is the risk); collapses are redirections (only if the
+  graph stays connected), never traps.
+- Depths (very dangerous, dark) — Phase 8.
 
 ## Monsters (each has a *different* counter)
 - **Three sharks (reef) — built:** one per territory (3 non-overlapping discs, r 40 m, centres 52 m from the bell,
@@ -94,15 +105,33 @@ dens and landmark placement all come from it; drop-off always west, landing plat
   red, ratchet click; leads your movement; breaking line of sight cancels) → fire (35 dmg, 18 m/s) → 4.5 s reload,
   during which he charges at 4.2 m/s to club you (25). Searches 15 s after losing you. 3 spear hits banish him for
   60 s. Quiet for the first 20 s of a dive. Counter: break line of sight, change rooms, leave his territory, lamp off.
+- **Olm (caves) — built:** 2, each roams its own half of the cave along a graph of passages ≥1.4 m (never
+  squeezes, rifts or low crawls; it physically can't push into anything under ~1 m). 7 m, GPU-bent body, red gills.
+  Blind: hears your movement (radius = speed x 2.6, +9 sprinting, x0.65 without line of sight), every exhale
+  (9 m), forced exhale when you run out of breath (24 m), spear gun (14), dropped scrap (8), rockfall (40).
+  Roam → listen (stops, lifts head, sweeps) → stalk → hunt (4.4 m/s) → lunge (45) → recover. Loses you 4 s
+  after the last sound, searches 12 s. Counter: stop + hold breath (Q, 9 s of stamina), tight passages,
+  3 spears make it flee. Quiet for the first 25 s.
+- **Anglerfish (caves) — built:** 9-13 per cave in quiet side rooms (deeper first). Lies against the wall;
+  lure 2.4 m out over the floor uses the same motes as scrap + a fake "Pick up <scrap name>" prompt. Strikes
+  when you get within 3 m of its mouth or try to grab the lure: creak + twitch (0.45 s), lunge up to 3 m, 80
+  damage, 18 s cooldown with the lure dark. Tells: bobbing, thread, scan shows ???. Spear: hides 30 s;
+  3 spears kill. Replaces the "mimic" idea.
+- **Loose stalactites (caves) — built:** 12-18 big ones over open floor. Hint: grit trickling + pebble
+  ticks within 8 m, hairline crack. Trigger: swim under (2.2 m), crack, 0.9 s shake, fall (40 damage).
 - **Octopus (depths):** camouflaged in rocks, fast ambush, grab that slowly kills. Counter: **light** — a strong
   headlamp or a flare makes it let go / back off. Solo needs a struggle/escape mechanic.
 
 ## Scrap
 Rubber Duck, "World's Best Dad" Mug, A Whole Toilet (2H), Porcelain Doll, Ship's Bell (2H), Message in a Bottle
 ($5–200 random), Gold Tooth, Waterlogged Laptop, Mannequin Head, Captain's Hat, Treasure Chest (2H, depths only),
-Brass Porthole, Pocket Watch, Ship's Wheel (2H) (wreck only).
+Brass Porthole, Pocket Watch, Ship's Wheel (2H) (wreck only). Geode, Ammonite Fossil, Gold Nugget, Old Dive Light,
+Lost Dive Computer (caves only). Loose scrap gives off a few faint golden motes drifting upward (Item.attention_fx),
+plus a faint glint; no glow light (Phase 7 feedback: subtle, not a beacon).
 
 ## Later ideas (kept for later phases)
 - Decompression sickness (ascending too fast from the depths hurts).
 - Sonar pinger that shows scrap but attracts monsters.
+- Cave: silt-outs (kicking up silt kills visibility), a bell pinger to home in on, faster air use deeper
+  (all deliberately left out of Phase 7).
 - Lift bags for heavy loot.

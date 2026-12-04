@@ -41,7 +41,7 @@ func _process(delta: float) -> void:
 	if world == null or world.player == null or world.location == null:
 		return
 	var p := world.player
-	var under := p.camera.global_position.y < Balance.WATER_Y
+	var under := not p.camera_in_air()
 	var k := clampf(delta * 1.5, 0.0, 1.0)
 	_surface.volume_db = lerpf(_surface.volume_db, -40.0 if under else -8.0, k)
 	_under.volume_db = lerpf(_under.volume_db, -6.0 if under else -45.0, k)

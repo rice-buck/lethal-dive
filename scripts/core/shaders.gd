@@ -310,6 +310,209 @@ void fragment() {
 """)
 
 
+## Cave limestone: world-space strata bands, mineral stains (iron orange, manganese black), pale
+## flowstone where water ran down the walls, a wet sheen, and crevice darkening from vertex colour.
+static func cave_rock() -> ShaderMaterial:
+	return _mat("cave_rock", """
+shader_type spatial;
+varying vec3 wp;
+varying vec3 wn;
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float vnoise(vec2 p) {
+	vec2 i = floor(p);
+	vec2 f = fract(p);
+	f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+float tri(vec3 p, vec3 n, float s) {
+	vec3 w = pow(abs(n), vec3(3.0));
+	w /= (w.x + w.y + w.z);
+	return vnoise(p.yz * s) * w.x + vnoise(p.xz * s) * w.y + vnoise(p.xy * s) * w.z;
+}
+void vertex() {
+	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	wn = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
+}
+void fragment() {
+	float ao = COLOR.r;
+	// Sedimentary bands, wavy.
+	float band = sin(wp.y * 2.3 + vnoise(wp.xz * 0.15) * 6.0) * 0.5 + 0.5;
+	float fine = tri(wp, wn, 2.6);
+	float big = tri(wp, wn, 0.35);
+	vec3 lime = mix(vec3(0.52, 0.5, 0.44), vec3(0.42, 0.4, 0.35), band * 0.6 + big * 0.4);
+	lime = mix(lime, vec3(0.6, 0.58, 0.52), smoothstep(0.55, 0.8, fine) * 0.4);
+	// Mineral stains.
+	float iron = smoothstep(0.62, 0.8, tri(wp + 31.0, wn, 0.6));
+	lime = mix(lime, vec3(0.5, 0.3, 0.16), iron * 0.55);
+	float mang = smoothstep(0.7, 0.85, tri(wp + 77.0, wn, 0.9));
+	lime = mix(lime, vec3(0.12, 0.11, 0.1), mang * 0.6);
+	// Flowstone: pale and smooth on steep walls, streaking down.
+	float side = 1.0 - abs(wn.y);
+	float flow = smoothstep(0.55, 0.8, vnoise(vec2((wp.x + wp.z) * 1.4, wp.y * 0.25))) * side;
+	lime = mix(lime, vec3(0.7, 0.66, 0.56), flow * 0.6);
+	// Silt on floors.
+	lime = mix(lime, vec3(0.36, 0.33, 0.27), smoothstep(0.5, 0.9, wn.y) * 0.6);
+	ALBEDO = lime * 0.82 * (0.25 + 0.75 * ao);
+	ROUGHNESS = mix(0.75, 0.35, flow) - fine * 0.15;
+	SPECULAR = 0.45;
+	AO = ao;
+}
+""")
+
+
+## Wet calcite formations (stalactites, stalagmites, columns): pale, banded with growth rings,
+## glistening, a hint of translucency at thin tips. Per-instance tint in COLOR.
+static func formation() -> ShaderMaterial:
+	return _mat("formation", _formation_code(false))
+
+
+static func formation_sheet() -> ShaderMaterial:
+	return _mat("formation_sheet", _formation_code(true))
+
+
+static func _formation_code(sheet: bool) -> String:
+	return """
+shader_type spatial;
+render_mode %s;
+varying vec3 wp;
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+void vertex() { wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
+void fragment() {
+	float rings = sin(wp.y * 26.0 + sin(wp.x * 3.0 + wp.z * 2.0) * 2.0) * 0.5 + 0.5;
+	vec3 c = COLOR.rgb * mix(0.91, 1.0, rings);
+	float tipv = hash(floor(wp.xz * 9.0)) * 0.08;
+	ALBEDO = c - tipv;
+	ROUGHNESS = 0.28;
+	SPECULAR = 0.65;
+	float rim = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
+	BACKLIGHT = c * 0.35;
+	EMISSION = c * rim * 0.02;
+}
+""" % ("cull_disabled" if sheet else "cull_back")
+
+
+## Cave crystals: icy, faceted, a faint inner glow and hard sparkle under a lamp.
+static func crystal() -> ShaderMaterial:
+	return _mat("crystal", """
+shader_type spatial;
+void fragment() {
+	float rim = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 2.0);
+	ALBEDO = COLOR.rgb * 0.55;
+	ROUGHNESS = 0.05;
+	METALLIC = 0.2;
+	SPECULAR = 1.0;
+	EMISSION = COLOR.rgb * (0.05 + rim * 0.25);
+}
+""")
+
+
+## Bioluminescence (glowworm beads, bacterial mats): unshaded glow in the instance colour that
+## breathes slowly; each instance on its own phase.
+static func biolum() -> ShaderMaterial:
+	return _mat("biolum", """
+shader_type spatial;
+render_mode unshaded, shadows_disabled, fog_disabled;
+varying float ph;
+varying float dist;
+void vertex() {
+	vec3 o = MODEL_MATRIX[3].xyz;
+	ph = fract(sin(dot(o.xz, vec2(12.9898, 78.233))) * 43758.5453);
+	dist = length((MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz);
+}
+void fragment() {
+	// Glowworms shine through the murk (that's what makes a grotto a landmark), fading out far off.
+	float pulse = 0.6 + 0.4 * sin(TIME * (0.6 + ph * 0.8) + ph * 30.0);
+	float fade = 1.0 - smoothstep(18.0, 45.0, dist);
+	ALBEDO = COLOR.rgb * pulse * 1.3 * fade;
+}
+""")
+
+
+## The underside (and top) of the water in an air bell: dark, mirror-like, rippling.
+static func pocket_water() -> ShaderMaterial:
+	return _mat("pocket_water", """
+shader_type spatial;
+render_mode cull_disabled, blend_mix, depth_draw_opaque;
+varying vec3 wp;
+void vertex() { wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
+void fragment() {
+	float r1 = sin(wp.x * 3.1 + TIME * 1.3) * sin(wp.z * 2.7 - TIME * 1.1);
+	float r2 = sin(wp.x * 7.3 - TIME * 2.1 + wp.z * 4.1);
+	NORMAL_MAP = normalize(vec3(r1 * 0.25 + r2 * 0.1, r2 * 0.25, 1.0)) * 0.5 + 0.5;
+	float fres = pow(1.0 - clamp(abs(dot(NORMAL, VIEW)), 0.0, 1.0), 2.0);
+	ALBEDO = mix(vec3(0.02, 0.05, 0.06), vec3(0.28, 0.36, 0.38), fres);
+	ALPHA = mix(0.6, 0.9, fres);
+	ROUGHNESS = 0.02;
+	SPECULAR = 1.0;
+	METALLIC = 0.3;
+}
+""")
+
+
+## Olm skin: pale, translucent pinkish-white, faint blue veins, a blush along the flanks and
+## two sunken eye spots under the skin. Body bent on the GPU through pts[25] (head first).
+static func olm_body() -> ShaderMaterial:
+	return _mat("olm_body", """
+shader_type spatial;
+render_mode cull_back;
+uniform vec3 pts[25];
+varying vec2 skin;
+varying float along;
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float vnoise(vec2 p) {
+	vec2 i = floor(p);
+	vec2 f = fract(p);
+	f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+void vertex() {
+	along = UV.x;
+	skin = vec2(UV.x * 40.0, atan(VERTEX.x, VERTEX.y) * 2.0);
+	float f = clamp(UV.x, 0.0, 1.0) * 24.0;
+	int i = min(int(floor(f)), 23);
+	float u = f - float(i);
+	vec3 p = mix(pts[i], pts[i + 1], u);
+	vec3 t0 = pts[max(i - 1, 0)] - pts[min(i + 1, 24)];
+	vec3 t1 = pts[i] - pts[min(i + 2, 24)];
+	vec3 T = normalize(mix(t0, t1, u) + vec3(0.0, 0.0, 1e-5));
+	vec3 up0 = abs(T.y) > 0.97 ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 1.0, 0.0);
+	vec3 B = normalize(cross(up0, T));
+	vec3 U = cross(T, B);
+	VERTEX = p + B * VERTEX.x + U * VERTEX.y;
+	NORMAL = normalize(B * NORMAL.x + U * NORMAL.y);
+}
+void fragment() {
+	vec3 base = vec3(0.9, 0.83, 0.79);
+	float blush = smoothstep(0.3, 0.9, vnoise(skin * 0.35));
+	vec3 c = mix(base, vec3(0.95, 0.62, 0.6), blush * 0.35);
+	// Veins: thin dark lines from a warped noise.
+	float v = abs(vnoise(skin * 0.9 + vnoise(skin * 0.3) * 3.0) - 0.5);
+	c = mix(c, vec3(0.55, 0.55, 0.75), smoothstep(0.035, 0.0, v) * 0.45);
+	// Eye spots: two faint dark smudges on the head, under the skin.
+	float eye = smoothstep(0.012, 0.0, abs(along - 0.045)) * smoothstep(0.7, 1.0, abs(sin(skin.y * 0.5)));
+	c = mix(c, vec3(0.35, 0.25, 0.3), eye * 0.6);
+	ALBEDO = c;
+	ROUGHNESS = 0.32;
+	SPECULAR = 0.55;
+	BACKLIGHT = vec3(0.6, 0.25, 0.22);
+	float rim = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 2.5);
+	EMISSION = vec3(0.12, 0.05, 0.05) * rim;
+}
+""")
+
+
+static func olm_body_static() -> ShaderMaterial:
+	return _mat("olm_static", """
+shader_type spatial;
+void fragment() {
+	ALBEDO = vec3(0.9, 0.74, 0.7);
+	ROUGHNESS = 0.35;
+	SPECULAR = 0.5;
+	BACKLIGHT = vec3(0.6, 0.25, 0.22);
+}
+""")
+
+
 ## GPU-animated fish school (see FishSchool). Each instance's custom data = (offset or home xyz, seed).
 static func fish_school() -> ShaderMaterial:
 	return _mat("fish_school", """
@@ -585,45 +788,31 @@ void fragment() {
 """)
 
 
-## Twinkling star on loose scrap: a camera-facing cross of light that flares every few seconds
-## (each piece on its own rhythm). Depth-tested, so it never shows through walls; fades with distance.
-static func scrap_sparkle() -> ShaderMaterial:
-	return _mat("scrap_sparkle", """
+## A drifting mote of light off loose scrap: a soft warm dot that now and then flares into a
+## tiny four-point glint. Camera-facing, additive, fades with distance.
+static func mote() -> ShaderMaterial:
+	return _mat("mote", """
 shader_type spatial;
-render_mode unshaded, blend_add, depth_draw_never, shadows_disabled, fog_disabled, cull_disabled;
-varying float phase;
+render_mode unshaded, blend_add, depth_draw_never, shadows_disabled, cull_disabled;
 varying float dist;
-varying float under;
+varying float seed;
 void vertex() {
-	vec3 origin = MODEL_MATRIX[3].xyz;
-	phase = fract(sin(dot(origin.xz, vec2(12.9898, 78.233))) * 43758.5453);
-	under = step(origin.y, 0.0);
-	// Billboard.
+	seed = fract(sin(dot(MODEL_MATRIX[3].xyz, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
 	MODELVIEW_MATRIX = VIEW_MATRIX * mat4(INV_VIEW_MATRIX[0], INV_VIEW_MATRIX[1], INV_VIEW_MATRIX[2], MODEL_MATRIX[3]);
-	vec4 vp = MODELVIEW_MATRIX * vec4(VERTEX, 1.0);
-	dist = length(vp.xyz);
-	// Bigger the further away, so it still reads at range.
-	VERTEX *= 1.0 + dist * 0.05;
+	MODELVIEW_MATRIX = MODELVIEW_MATRIX * mat4(vec4(length(MODEL_MATRIX[0].xyz), 0.0, 0.0, 0.0), vec4(0.0, length(MODEL_MATRIX[1].xyz), 0.0, 0.0), vec4(0.0, 0.0, length(MODEL_MATRIX[2].xyz), 0.0), vec4(0.0, 0.0, 0.0, 1.0));
+	dist = length((MODELVIEW_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xyz);
 }
 void fragment() {
 	vec2 p = UV * 2.0 - 1.0;
-	float t = fract(TIME * 0.5 + phase);
-	float flare = smoothstep(0.0, 0.06, t) * smoothstep(0.32, 0.06, t);
-	float glow = exp(-dot(p, p) * 9.0);
-	float rays = exp(-abs(p.x) * 26.0) * exp(-abs(p.y) * 2.4) + exp(-abs(p.y) * 26.0) * exp(-abs(p.x) * 2.4);
-	float idle = 0.4 + 0.15 * sin(TIME * 3.0 + phase * 20.0);
-	float a = glow * (idle + flare * 1.5) + rays * (0.12 + flare * 1.6);
-	float fade = 1.0 - smoothstep(24.0, 46.0, dist);
-	ALBEDO = vec3(1.0, 0.93, 0.7) * a * fade * under;
+	float dot_l = exp(-dot(p, p) * 7.0);
+	float flare = smoothstep(0.93, 1.0, sin(TIME * (1.3 + seed) + seed * 40.0));
+	float rays = (exp(-abs(p.x) * 30.0) * exp(-abs(p.y) * 3.0) + exp(-abs(p.y) * 30.0) * exp(-abs(p.x) * 3.0)) * flare;
+	float fade = 1.0 - smoothstep(14.0, 30.0, dist);
+	ALBEDO = vec3(1.0, 0.86, 0.55) * (dot_l * 1.25 + rays * 1.4) * COLOR.a * fade;
 }
 """)
 
 
-## Full-screen "Lethal Company" look: the 3D image is rendered down to a low virtual resolution,
-## inked (dark outlines from luminance edges), posterized to a few colour levels with ordered
-## (Bayer) dithering, then run through a worn CRT / VHS tape: per-line tracking jitter, an
-## occasional tracking band, chroma bleed, scanlines, a faint RGB mask, grain, a rolling
-## brightness bar, slight barrel curvature and vignette. HUD and menus sit above it and stay crisp.
 static func screen_retro() -> ShaderMaterial:
 	return _mat("screen_retro", """
 shader_type canvas_item;

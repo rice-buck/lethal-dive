@@ -94,7 +94,7 @@ func _process(delta: float) -> void:
 	var loc := world.location
 	var cam := world.player.camera
 	var cam_pos := cam.global_position
-	var under := cam_pos.y < Balance.WATER_Y
+	var under := not world.player.camera_in_air()
 	var depth := maxf(Balance.WATER_Y - cam_pos.y, 0.0)
 	var p := world.player
 
@@ -113,9 +113,13 @@ func _process(delta: float) -> void:
 		Sfx.set_underwater(under)
 
 	# God rays: around the camera, fading with depth.
+	# Inside a cave: daylight dies off quickly with distance from the way out.
+	var dark := 0.0
+	if loc.has_method("cave_darkness"):
+		dark = float(loc.call("cave_darkness", cam_pos))
 	var shaft_amt := 0.0
 	if under and loc.light_shafts and not Dev.fullbright:
-		shaft_amt = clampf(1.0 - depth / 55.0, 0.0, 1.0)
+		shaft_amt = clampf(1.0 - depth / 55.0, 0.0, 1.0) * (1.0 - dark)
 	_shaft_mat.set_shader_parameter("visible_amount", shaft_amt)
 	_shafts.visible = shaft_amt > 0.01
 	if _shafts.visible:
@@ -139,6 +143,7 @@ func _process(delta: float) -> void:
 	if under:
 		var t := clampf(depth / loc.dark_depth, 0.0, 1.0)
 		var fog_c := loc.fog_color_shallow.lerp(loc.fog_color_deep, t)
+		fog_c = fog_c.lerp(Color(0.004, 0.008, 0.01), dark * 0.92)
 		env.background_mode = Environment.BG_COLOR
 		env.background_color = fog_c
 		env.fog_light_color = fog_c
@@ -147,8 +152,23 @@ func _process(delta: float) -> void:
 		env.fog_sky_affect = 1.0
 		env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 		env.ambient_light_color = fog_c.lightened(0.35)
-		env.ambient_light_energy = lerpf(0.85, 0.12, t)
-		world.sun.light_energy = lerpf(loc.sun_energy * 0.85, loc.sun_energy * 0.08, t)
+		env.ambient_light_energy = lerpf(0.85, 0.12, t) * (1.0 - dark * 0.93)
+		var sunf := 1.0 - dark
+		if loc.has_method("sun_factor"):
+			sunf = minf(sunf, float(loc.call("sun_factor", cam_pos)))
+		world.sun.light_energy = lerpf(loc.sun_energy * 0.85, loc.sun_energy * 0.08, t) * sunf
+	elif p.cave_pocket != -1:
+		# Up in a cave air bell: still air, pitch dark but for your lamp, a faint haze.
+		env.background_mode = Environment.BG_COLOR
+		env.background_color = Color(0.01, 0.012, 0.012)
+		env.fog_light_color = Color(0.03, 0.035, 0.035)
+		env.fog_light_energy = 1.0
+		env.fog_density = 0.03
+		env.fog_sky_affect = 1.0
+		env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+		env.ambient_light_color = Color(0.25, 0.3, 0.3)
+		env.ambient_light_energy = 0.05
+		world.sun.light_energy = 0.0
 	else:
 		env.background_mode = Environment.BG_SKY
 		env.fog_light_color = loc.air_fog_color

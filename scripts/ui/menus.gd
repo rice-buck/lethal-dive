@@ -9,8 +9,9 @@ SWIM DOWN       C  or  Ctrl
 SPRINT          Shift   (limited stamina, burns air faster underwater)
 INTERACT        E   (pick up, lever, helm, terminal, merchant)
 DROP            G   (inside the bell = stow it on the racks)
-USE ITEM        Left click   (light a flare, put on gear, fire the spear gun)
+USE ITEM        Left click   (flare, gear, spear gun, lay guideline)
 HEADLAMP        F   (when you're wearing one)
+HOLD BREATH     Hold Q   (no bubbles, no noise: hide from things that hear)
 DIVE WATCH      Hold V   (depth + air left in your tank)
 SCAN            Right click   (name + value of scrap right next to you)
 SLOTS           1-4 or mouse wheel

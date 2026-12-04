@@ -124,9 +124,9 @@ func _ready() -> void:
 	check(inside * 10 >= items.size() * 6, "most scrap is inside the ship (%d/%d)" % [inside, items.size()])
 	var glowing := 0
 	for it in items:
-		if (it as Item)._sparkle != null and (it as Item)._sparkle.visible:
+		if (it as Item)._motes != null and (it as Item)._motes.emitting:
 			glowing += 1
-	check(glowing == items.size(), "every piece of loose scrap sparkles (%d/%d)" % [glowing, items.size()])
+	check(glowing == items.size(), "every piece of loose scrap gives off motes (%d/%d)" % [glowing, items.size()])
 	check(site.divers.size() == Balance.WRECK_DIVERS, "%d divers aboard" % site.divers.size())
 	var all_in := true
 	for dv in site.divers:

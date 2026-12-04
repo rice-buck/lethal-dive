@@ -259,7 +259,7 @@ func _process(delta: float) -> void:
 	_stam_back.modulate.a = move_toward(_stam_back.modulate.a, 1.0 if show else 0.0, delta * (4.0 if show else 1.5))
 	_stam_fill.offset_left = -STAM_W * 0.5 * st
 	_stam_fill.offset_right = STAM_W * 0.5 * st
-	_stam_fill.color = Color(1.0, 0.45, 0.35, 0.9) if p.is_exhausted() else Color(0.92, 0.97, 1.0, 0.9)
+	_stam_fill.color = Color(1.0, 0.45, 0.35, 0.9) if p.is_exhausted() else (Color(0.55, 0.8, 1.0, 0.95) if p.holding_breath else Color(0.92, 0.97, 1.0, 0.9))
 
 	# Badly hurt: red creeping in from the edges, with a slow pulse. No numbers anywhere.
 	var hurt := 0.0

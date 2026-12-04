@@ -145,6 +145,8 @@ func _load_location(id: String) -> void:
 			location = ShoreSite.new()
 		"wreck":
 			location = WreckSite.new()
+		"cave":
+			location = CaveSite.new()
 		_:
 			location = ReefSite.new()
 	location_root.add_child(location)
@@ -178,6 +180,8 @@ func _on_bell_departed() -> void:
 	boat.set_bell_docked(false)
 	location.reroll_scrap()
 	location.start_dive()
+	get_tree().call_group("guide_reels", "rewind")
+	noise_events.clear()
 	GameState.dive_active = true
 	hud.banner("DIVE %d / %d" % [GameState.dives_done + 1, Balance.DIVES_PER_QUOTA],
 		"%s  •  Bell air %s" % [location.display_name, Balance.fmt_time(Balance.BELL_AIR_SECONDS)], 3.5)
@@ -294,6 +298,8 @@ func travel_to(id: String, subtitle_override: String = "") -> void:
 		GameState.reef_seed = randi() % 1000000 + 1   # a fresh reef every visit
 	if id == "wreck":
 		GameState.wreck_seed = randi() % 1000000 + 1  # and a fresh ship
+	if id == "cave":
+		GameState.cave_seed = randi() % 1000000 + 1   # and a fresh cave
 	_load_location(id)
 	if id == "reef" and subtitle_override.begins_with("New reef"):
 		subtitle_override = "New reef layout (seed %d)" % GameState.reef_seed
@@ -416,6 +422,46 @@ func dev_shark_charge() -> void:
 			(s as Shark).force_charge()
 
 
+## A sound somewhere in the water (exhale, spear, collapse, a dropped item...). Monsters that
+## hunt by sound read the recent ones.
+var noise_events: Array = []     # [position, radius, time]
+
+
+func noise_event(pos: Vector3, radius: float) -> void:
+	var now := Time.get_ticks_msec() * 0.001
+	noise_events.append([pos, radius, now])
+	while not noise_events.is_empty() and now - float(noise_events[0][2]) > 1.5:
+		noise_events.pop_front()
+
+
+func dev_olm_hunt() -> void:
+	if location is CaveSite and not (location as CaveSite).olms.is_empty():
+		var best: Olm = null
+		for o in (location as CaveSite).olms:
+			if is_instance_valid(o) and (best == null or (o as Node3D).global_position.distance_to(player.global_position) < best.global_position.distance_to(player.global_position)):
+				best = o
+		if best != null:
+			best.dev_hunt()
+			GameState.toast("The nearest olm heard you.", 2.0)
+	else:
+		GameState.toast("Olms live in the Blue Hole caves (start a dive there).", 2.5)
+
+
+func dev_cave_collapse() -> void:
+	if location is CaveSite:
+		(location as CaveSite).dev_collapse_near()
+
+
+func dev_drop_stalactite() -> void:
+	if location is CaveSite:
+		var best: FallingStalactite = null
+		for t in (location as CaveSite).traps:
+			if is_instance_valid(t) and (best == null or (t as Node3D).global_position.distance_to(player.global_position) < best.global_position.distance_to(player.global_position)):
+				best = t
+		if best != null:
+			best.trigger()
+
+
 func dev_diver_hunt() -> void:
 	if location is WreckSite and not (location as WreckSite).divers.is_empty():
 		var site := location as WreckSite
@@ -532,7 +578,7 @@ func dev_inspect_text() -> String:
 		maxf(Balance.WATER_Y - p.head.global_position.y, 0.0)])
 	lines.append("mode %s   O2 %.0fs   HP %.0f   carry %.0f lb   air pocket %s" % [
 		Player.Mode.keys()[p.mode], p.oxygen, p.health, p.total_weight(), p.in_air_pocket])
-	lines.append("reef seed %d   wreck seed %d" % [GameState.reef_seed, GameState.wreck_seed])
+	lines.append("reef seed %d   wreck seed %d   cave seed %d" % [GameState.reef_seed, GameState.wreck_seed, GameState.cave_seed])
 	lines.append("location %s   dives %d/%d   quota $%d/$%d   wallet $%d   busy %s" % [
 		location.location_id, GameState.dives_done, Balance.DIVES_PER_QUOTA, GameState.sold_this_cycle,
 		GameState.quota, GameState.money, _busy])

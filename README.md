@@ -1,4 +1,4 @@
-# Lethal Dive — prototype (Phases 0–6)
+# Lethal Dive — prototype (Phases 0–7)
 
 Lethal Company, but underwater. Dive from your boat in a diving bell, scavenge scrap off the seafloor,
 cram it into the bell, get back before the bell's air runs out, and sell at the shore to hit quota.
@@ -33,7 +33,8 @@ and copy the red error lines into the chat. That's all I need to fix it.
 | **Dive watch** (depth, air left) | **Hold V** |
 | Show name + value of scrap right next to you | Right click |
 | Headlamp on/off (once you wear one) | F |
-| Put on gear / fire spear gun / load spears / light flare | Left click |
+| **Hold your breath** (no bubbles, no noise; drains stamina) | **Hold Q** |
+| Put on gear / fire spear gun / load spears / light flare / lay guideline | Left click |
 | Inventory slots | 1–4 / mouse wheel |
 | Pause | Esc |
 | **Dev panel** | **` (backtick)** or F1 |
@@ -203,6 +204,54 @@ suitcases and shoes.
   through windows, hatches and breaches. Three hits with your spear gun drive one off for a minute.
   (`BESTIARY DIVER` on the terminal.)
 
+## The Blue Hole (Phase 7)
+
+**Getting there:** `ROUTE BLUE HOLE` on the terminal, then the helm. A round blue hole in the seabed
+34 m down drops into the **Entrance Cavern** (about 47 m), where the bell lands. **Every visit is a new
+cave.** Bring a headlamp, and a **guideline reel** ($40 at the terminal).
+
+**The cave:** about 230 chambers joined by passages, spreading 90-140 m from the hole in every direction
+and sinking to about 128 m. That's roughly the footprint of the liner, but with no decks or corridors to
+follow, so it's very easy to get lost. Most rooms are small; a few are big halls (The Cathedral, The
+Ballroom...) and one is **The Abyss**, at the bottom of a great shaft, ringed by rooms of its own.
+Passages come in kinds: tunnels, wide galleries, **low crawls**, tall narrow **rifts**, **squeezes** only
+a diver fits through, and **chimneys** going up or down. Loops make it a maze; dead ends are common. Scrap
+likes dead ends, deep rooms and the remains of lost divers. Inside: stalactites, stalagmites, columns,
+flowstone curtains, fallen boulders, **crystal grottos** and **glowworm grottos** (each glows its own
+colour, so they work as landmarks), blind white cave fish and shrimp.
+Cave-only scrap: **Geode**, **Ammonite Fossil**, **Gold Nugget**, **Old Dive Light**, **Lost Dive Computer**.
+
+- **Finding your way:** daylight dies within ~20 m of the hole. Earlier divers left **old guidelines**:
+  frayed lines tied off along some passages, with line arrows that always point **out**. Some of them
+  end at what's left of the diver who laid them. Your own **guideline reel**: click to tie off and start
+  laying, click again to stop. It pays out a faintly glowing line behind you, tying off around corners,
+  with arrows every 5 m pointing back the way you came. 400 m per dive; it keeps laying while you hold
+  something else, and stops if you drop it.
+- **Air bells:** a few rooms trap a dome of air in their ceiling. Swim up into one to breathe: you tread
+  water with your head in the air, it tops your tank up and recharges your headlamp until that bell's air
+  goes stale. Your breath fogs in there.
+- **Collapses:** now and then a passage comes down: behind you as you leave it, or in front of you as you
+  head for it. It's a redirection, not a trap: a passage only collapses if every room can still be reached
+  another way, so there's always another route back. A few per dive at most, never in the first 40 s.
+- **Loose stalactites:** a few of the big ones hang by a thread. Listen for **grit trickling** and
+  pebbles ticking, look for the hairline crack at the root. Swim under one and it cracks, shakes for
+  a second and drops (40 damage). Move sideways.
+
+**The olm.** Two of them, each roaming its own half of the cave: a blind white salamander seven metres
+long with blood-red gills. It has no eyes; it **hunts by sound**. It hears your finning (more when you
+sprint), every breath you exhale (your bubbles), your spear gun, scrap you drop, falling rock. Listen for
+its **clicking**; it lifts its head and sweeps it side to side when it's listening. When it has you it
+comes fast and lunges (45). **Counter:** stop moving and **hold your breath (Q)** until it loses you, or get
+somewhere it can't follow: **squeezes, rifts and low crawls are too tight for it.** Spears drive it off
+(`BESTIARY OLM`).
+
+**The anglerfish.** Lies on the floor of quiet side rooms against the wall, mottled like the rock. From
+its head a thin rod arches out over the floor, and on the end hangs its lure: a little trinket with
+**exactly the same drifting motes as scrap**, and even an "E: Pick up..." prompt. Reach for it, or swim
+up to it, and the jaws come out of the dark (80). **Tells:** it floats a hand above the floor and bobs,
+a thread runs up from it into the dark, right-click shows **???**, and there's a creak and a twitch just
+before it strikes. A spear makes it hide for a while; three kill it (`BESTIARY ANGLER`).
+
 ## Dev / sandbox mode
 
 **Sandbox Mode** (main menu) starts with god mode and the inspector on, unlimited flares and $9999.
@@ -213,11 +262,12 @@ The **dev panel** (` or F1) works in normal games too:
 - **Player:** refill, set low O₂, damage, kill (to test death).
 - **Teleport:** deck, inside the bell, seafloor, nearest scrap, merchant.
 - **Items:** spawn any item, put it in your hand, reroll scrap, new random reef, sail straight to the
-  shipwreck / reef / shore, add scrap to cargo, drop all.
+  shipwreck / reef / caves / shore, add scrap to cargo, drop all.
 - **Bell:** force lower/raise, set its air.
 - **Zones:** teleport to any area of the current map.
 - **Monsters:** toggle monsters on/off, AI debug labels, spawn a shark in front of you, make it charge, remove it,
-  make the wreck diver hunt you.
+  make the wreck diver hunt you, make the nearest olm hear you, collapse a nearby cave passage, drop the
+  nearest loose stalactite.
   Teleport to "Eel den" under Zones to look at an eel.
 - **Run:** money, skip dive, make the quota due, count the quota as met, sail anywhere, trigger game over.
 
@@ -230,14 +280,16 @@ scenes/main.tscn            entry scene (just runs scripts/core/main.gd)
 scripts/autoload/           GameState (run progress), Dev (cheat flags)
 scripts/core/               main flow, Balance (ALL tuning numbers), input map, physics layers, build helpers
 scripts/data/item_db.gd     every item + spawn pools per map
-scripts/items/              Item (scrap) and Flare
+scripts/items/              Item (scrap), Flare, gear, spear gun, guideline reel
 scripts/player/player.gd    diver controller, oxygen, inventory, scanning
 scripts/player/diver_rig.gd your visible body: first-person arms (swim strokes, holding) + legs and fins
 scripts/world/              World (game flow), Boat, DivingBell, underwater visuals, audio director
-scripts/world/locations/    Coral Reef and Shipwreck dive sites, Shore + merchant
+scripts/world/locations/    Coral Reef, Shipwreck and Blue Hole dive sites, Shore + merchant
 scripts/world/wreck/        the wreck: rooms, doors, hatches, props, lights, the diver's room graph
+scripts/world/cave/         the Blue Hole: generator (distance field + surface nets on worker threads),
+                            decoration, collapses (rubble), loose stalactites
 scripts/world/reef/         procedural coral / kelp / rock / fish / shark meshes
-scripts/creatures/          Shark, Eel and Haunted Diver AI, fish schools, ambient life (rays, turtles, crabs, jellyfish, gulls)
+scripts/creatures/          Shark, Eel, Haunted Diver, Olm and Anglerfish AI, fish schools, ambient life (rays, turtles, crabs, jellyfish, gulls)
 scripts/core/mesh_kit.gd    procedural mesh builder used for every model
 scripts/core/shaders.gd     all shaders (caustics, water, sway, god rays, underwater screen...)
 scripts/core/sfx.gd         every sound effect, synthesized at startup

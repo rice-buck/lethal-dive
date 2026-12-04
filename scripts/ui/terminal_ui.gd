@@ -285,7 +285,13 @@ func _bestiary(which: String) -> String:
 		return "GIANT MORAY  (Gymnothorax sp.)\nLives in holes in the reef walls and never leaves them.\nGlowing eyes and a hiss mean you are too close. Linger and\nit WILL come out - up to 5 m - to bite.\nCOUNTER: keep your distance. Take another channel.\n"
 	if which.begins_with("DIVER") or which.begins_with("HAUNT") or which.begins_with("DROWN"):
 		return "THE DROWNED DIVERS\nA salvage crew lost on the liner. Three of them still walk her\ndecks, each in his own part of the ship. You will HEAR them\nfirst: regulator breathing, lead boots on the deck plates.\nWhen one sees you he stops and stares. Then he swims at you.\nGreen: searching. Orange: hunting. RED: aiming. Move.\nHe reloads slowly and comes in swinging while he does.\nThey never leave the ship, but will shoot out of windows,\nhatches and breaches.\nCOUNTER: break line of sight, change rooms, get out of his\npart of the ship. Lamp off and he sees less. 3 spears drive\none off for a while.\n"
-	return "BESTIARY - known species\n  SHARK\n  MORAY\n  DIVER\nType BESTIARY <NAME>.\n"
+	if which.begins_with("OLM") or which.begins_with("PROTEUS") or which.begins_with("SALAM"):
+		return "CAVE OLM  (Proteus giganteus?)\nA blind white salamander seven metres long that lives in the\nBlue Hole's deep passages. It has no eyes. It HEARS you:\nfinning hard, sprinting, your exhaled bubbles, gunfire,\ndropped scrap. Listen for its clicking. A roar means it has\nyou. It is fast in open water.\nCOUNTER: stop moving and HOLD YOUR BREATH (Q) until it loses\nyou. It cannot follow you into squeezes. Spears drive it off.\n"
+	if which.begins_with("ANGLER") or which.begins_with("LURE"):
+		return "ANGLERFISH\nSits motionless against the walls of quiet side rooms with a\nlure hanging out over the floor. The lure looks like scrap.\nIt even glitters like scrap.\nTELLS: it floats a hand above the floor and bobs. A thin\nthread runs from it up into the dark. Scanning it says ???.\nA creak, and the lure twitches, just before it strikes.\nIt bites very hard. 3 spears kill one.\n"
+	if which.begins_with("STALA") or which.begins_with("ROCK"):
+		return "LOOSE STALACTITES\nSome of the big ones hang by a thread of rock. Listen for\ngrit trickling down and watch for falling sand.\nCOUNTER: if you hear it, don't swim under it. If it cracks,\nmove sideways, fast.\n"
+	return "BESTIARY - known species\n  SHARK\n  MORAY\n  DIVER\n  OLM\n  ANGLER\n  STALACTITE\nType BESTIARY <NAME>.\n"
 
 
 func _refocus() -> void:

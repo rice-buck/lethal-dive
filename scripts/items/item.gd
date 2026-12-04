@@ -26,8 +26,7 @@ var _scan_time := 0.0
 var _color := Color.WHITE
 var _mat_kind := "plastic"
 var _mesh_inst: MeshInstance3D
-var _sparkle: MeshInstance3D
-var _glow: OmniLight3D
+var _motes: GPUParticles3D
 
 static var _mats: Dictionary = {}
 
@@ -77,35 +76,58 @@ func setup(id: String, def: Dictionary, rng: RandomNumberGenerator) -> void:
 	_marker_label = _make_tag(Color(1.0, 0.6, 0.15))
 
 
-## No scanner: loose scrap catches the eye on its own with a twinkle and a small warm glow.
+## No scanner: loose scrap gives itself away with a few faint golden motes drifting up off it
+## (subtle: you notice them in the dark, you don't see them across a room).
 func _build_attention() -> void:
-	_sparkle = MeshInstance3D.new()
-	_sparkle.name = "Sparkle"
+	_motes = attention_fx(size)
+	_motes.position = Vector3(0, size.y * 0.3, 0)
+	add_child(_motes)
+
+
+## The motes, as a reusable effect (the anglerfish's lure uses exactly the same one).
+static func attention_fx(sz: Vector3) -> GPUParticles3D:
+	var g := GPUParticles3D.new()
+	g.name = "Motes"
+	g.amount = 11
+	g.lifetime = 3.2
+	g.preprocess = 3.0
+	g.randomness = 0.6
+	g.local_coords = false
+	var pm := ParticleProcessMaterial.new()
+	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	pm.emission_box_extents = Vector3(maxf(sz.x, 0.15), maxf(sz.y, 0.1), maxf(sz.z, 0.15)) * 0.55
+	pm.direction = Vector3(0, 1, 0)
+	pm.spread = 70.0
+	pm.initial_velocity_min = 0.03
+	pm.initial_velocity_max = 0.1
+	pm.gravity = Vector3(0, 0.03, 0)
+	pm.turbulence_enabled = true
+	pm.turbulence_noise_strength = 0.15
+	pm.turbulence_noise_scale = 2.0
+	pm.scale_min = 0.6
+	pm.scale_max = 1.3
+	var ramp := Gradient.new()
+	ramp.set_color(0, Color(1, 1, 1, 0))
+	ramp.set_color(1, Color(1, 1, 1, 0))
+	ramp.add_point(0.25, Color(1, 1, 1, 1))
+	ramp.add_point(0.7, Color(1, 1, 1, 0.8))
+	var gt := GradientTexture1D.new()
+	gt.gradient = ramp
+	pm.color_ramp = gt
+	g.process_material = pm
 	var qm := QuadMesh.new()
-	qm.size = Vector2(0.9, 0.9)
-	_sparkle.mesh = qm
-	_sparkle.material_override = Shaders.scrap_sparkle()
-	_sparkle.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_sparkle.position = Vector3(0, size.y * 0.5 + 0.05, 0)
-	add_child(_sparkle)
-	_glow = OmniLight3D.new()
-	_glow.name = "Glow"
-	_glow.light_color = Color(1.0, 0.85, 0.55)
-	_glow.light_energy = 1.2
-	_glow.omni_range = 3.2
-	_glow.omni_attenuation = 1.3
-	_glow.shadow_enabled = false
-	_glow.light_specular = 0.2
-	_glow.position = Vector3(0, size.y * 0.5 + 0.35, 0)
-	add_child(_glow)
+	qm.size = Vector2(0.075, 0.075)
+	qm.material = Shaders.mote()
+	g.draw_pass_1 = qm
+	g.visibility_aabb = AABB(Vector3(-1.5, -1.0, -1.5), Vector3(3.0, 3.5, 3.0))
+	g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return g
 
 
 func _update_attention() -> void:
-	if _sparkle == null:
+	if _motes == null:
 		return
-	var on := state == State.WORLD
-	_sparkle.visible = on
-	_glow.visible = on and global_position.y < Balance.WATER_Y
+	_motes.emitting = state == State.WORLD and global_position.y < Balance.WATER_Y
 
 
 func _make_tag(color: Color) -> Label3D:
@@ -506,6 +528,69 @@ func _build_visual(k: MeshKit, shape: String) -> void:
 				k.cylinder(0.012, 0.0, 0.06, _x(o + Vector3(0, 0, -0.35), Vector3(-90, 0, 0)), Color(0.85, 0.85, 0.88), 6)
 			k.torus(0.04, 0.008, _x(Vector3(0, 0, 0.1), Vector3(90, 0, 0)), Color(0.9, 0.6, 0.1), 10, 4)
 			k.torus(0.04, 0.008, _x(Vector3(0, 0, -0.15), Vector3(90, 0, 0)), Color(0.9, 0.6, 0.1), 10, 4)
+		"geode":
+			# A cracked-open half geode: rough grey-brown rind, the cavity facing up and lined with
+			# violet crystal points.
+			var rind := c
+			k.lathe([Vector2(0.03, -0.13), Vector2(0.11, -0.1), Vector2(0.15, -0.03), Vector2(0.155, 0.02)], 14, _x(Vector3.ZERO, Vector3.ZERO, Vector3(1.0, 1.0, 0.92)), rind, [], true, false)
+			k.lathe([Vector2(0.155, 0.02), Vector2(0.13, 0.025)], 14, _x(Vector3.ZERO, Vector3.ZERO, Vector3(1.0, 1.0, 0.92)), Color(0.88, 0.86, 0.84), [], false, false)
+			k.lathe([Vector2(0.13, 0.025), Vector2(0.131, 0.026)], 14, _x(Vector3.ZERO, Vector3.ZERO, Vector3(1.0, 1.0, 0.92)), Color(0.32, 0.18, 0.42), [], false, true)
+			var gr := RandomNumberGenerator.new()
+			gr.seed = 7
+			for i in 26:
+				var ga := gr.randf() * TAU
+				var gd := sqrt(gr.randf()) * 0.11
+				var gp := Vector3(cos(ga) * gd, 0.02, sin(ga) * gd * 0.92)
+				var tilt := Vector3(cos(ga), 0, sin(ga)) * (gd / 0.11) * 0.7
+				var gc := Color(0.55, 0.32, 0.78).lerp(Color(0.92, 0.85, 1.0), gr.randf() * 0.6)
+				k.cylinder(0.014, 0.0, gr.randf_range(0.03, 0.06), Transform3D(MeshKit.basis_y((Vector3.UP + tilt).normalized()), gp), gc, 5)
+			for i in 6:
+				k.rock(0.05, _x(Vector3(cos(i * 1.1) * 0.1, -0.05, sin(i * 1.1) * 0.09)), rind.darkened(0.15), i + 3, 4, 6, 0.3)
+		"ammonite":
+			# A spiral shell in a slab of stone, standing on edge.
+			var stone := Color(0.55, 0.52, 0.46)
+			k.slab([Vector2(-0.17, -0.15), Vector2(0.16, -0.16), Vector2(0.18, 0.1), Vector2(0.05, 0.17), Vector2(-0.15, 0.13)], 0.05, _x(Vector3(0, 0, 0.02), Vector3(90, 0, 0)), stone, stone.darkened(0.2))
+			var turns := 3.2
+			var n_seg := 46
+			for i in n_seg:
+				var t := float(i) / float(n_seg - 1)
+				var ang := t * turns * TAU
+				var rr := 0.012 + 0.12 * pow(t, 1.35)
+				var thick := 0.008 + 0.034 * pow(t, 1.2)
+				var pos := Vector3(cos(ang) * rr, sin(ang) * rr, -0.01)
+				var rib := 0.85 + 0.15 * (1.0 if i % 2 == 0 else 0.0)
+				k.sphere(thick, Transform3D(Basis().scaled(Vector3(1.0, 1.0, 0.8)), pos), c * Color(rib, rib, rib), 4, 6)
+		"nugget":
+			k.rock(0.06, _x(Vector3.ZERO, Vector3.ZERO, Vector3(1.0, 0.7, 0.85)), c, 11, 6, 9, 0.35)
+			k.rock(0.035, _x(Vector3(0.045, 0.01, 0.02)), c.darkened(0.05), 5, 4, 7, 0.4)
+			k.rock(0.03, _x(Vector3(-0.04, -0.005, -0.02)), c.lightened(0.05), 9, 4, 7, 0.4)
+		"divelight":
+			# Canister dive light: yellow body, black head, cracked lens, a clip and a hank of cord.
+			k.cylinder(0.042, 0.042, 0.22, _x(Vector3(0, 0, 0.04), Vector3(90, 0, 0)), c, 14)
+			k.cylinder(0.055, 0.05, 0.08, _x(Vector3(0, 0, -0.11), Vector3(90, 0, 0)), Color(0.08, 0.08, 0.09), 14)
+			k.cylinder(0.046, 0.046, 0.006, _x(Vector3(0, 0, -0.152), Vector3(90, 0, 0)), Color(0.75, 0.8, 0.82), 14, false)
+			for i in 3:
+				k.torus(0.043, 0.006, _x(Vector3(0, 0, 0.0 + i * 0.05), Vector3(90, 0, 0)), Color(0.1, 0.1, 0.1), 14, 4)
+			k.torus(0.022, 0.005, _x(Vector3(0, 0.05, 0.12)), Color(0.7, 0.72, 0.74), 10, 4)
+			k.rod(Vector3(0, 0.0, 0.15), Vector3(0.05, -0.03, 0.2), 0.006, 0.006, Color(0.15, 0.15, 0.15), 5)
+		"divecomp":
+			# Wrist dive computer: a chunky square face on a cut strap.
+			k.box(Vector3(0.07, 0.022, 0.07), _x(Vector3(0, 0.01, 0)), c)
+			k.box(Vector3(0.052, 0.003, 0.046), _x(Vector3(0, 0.022, -0.004)), Color(0.5, 0.62, 0.55))
+			for i in 4:
+				k.box(Vector3(0.01, 0.006, 0.008), _x(Vector3(-0.042 + 0.028 * float(i % 2) * 3.0, 0.012, -0.022 + 0.044 * float(i / 2))), Color(0.6, 0.6, 0.62))
+			k.box(Vector3(0.04, 0.005, 0.13), _x(Vector3(0, 0.0, 0.0), Vector3(0, 0, 0)), Color(0.08, 0.08, 0.09))
+			k.box(Vector3(0.012, 0.004, 0.004), _x(Vector3(-0.012, 0.024, -0.01)), Color(0.05, 0.06, 0.05))
+			k.box(Vector3(0.004, 0.004, 0.012), _x(Vector3(0.01, 0.024, 0.0)), Color(0.05, 0.06, 0.05))
+		"reel":
+			# Cave reel: a black frame with a handle, the spool of line sits in the middle (GuideReel).
+			k.torus(0.075, 0.008, _x(Vector3(-0.03, 0, 0), Vector3(0, 0, 90)), c, 16, 4)
+			k.torus(0.075, 0.008, _x(Vector3(0.03, 0, 0), Vector3(0, 0, 90)), c, 16, 4)
+			k.rod(Vector3(-0.035, 0, 0), Vector3(0.035, 0, 0), 0.012, 0.012, Color(0.4, 0.4, 0.42), 6)
+			k.box(Vector3(0.07, 0.11, 0.016), _x(Vector3(0, -0.12, 0.0)), c)
+			k.rod(Vector3(0, -0.06, 0), Vector3(0, -0.18, 0), 0.016, 0.016, Color(0.2, 0.2, 0.22), 8)
+			k.rod(Vector3(0.045, 0.04, 0.04), Vector3(0.045, 0.04, 0.075), 0.008, 0.008, Color(0.85, 0.85, 0.88), 6)
+			k.torus(0.016, 0.004, _x(Vector3(0, 0.09, 0)), Color(0.75, 0.75, 0.78), 10, 4)
 		"flare":
 			k.cylinder(0.032, 0.032, 0.26, _x(Vector3(0, -0.02, 0)), c, 12)
 			k.cylinder(0.0325, 0.0325, 0.06, _x(Vector3(0, -0.04, 0)), Color(1.0, 0.82, 0.1), 12, false)

@@ -182,6 +182,11 @@ func _ready() -> void:
 		get_tree().quit()
 		return
 
+	if set_name == "cave":
+		await _cave_shots()
+		get_tree().quit()
+		return
+
 	if set_name == "shop":
 		# Phase 5: drone bringing a crate, the crate on the pad, gear in hand, headlamp in the dark.
 		Dev.fast_bell = false
@@ -613,3 +618,237 @@ func _scrapfilter_shots() -> void:
 	look(wr.to_global(Vector3(cb.position.x + 1.0, cb.position.y + 0.4, cb.get_center().z)), wr.to_global(Vector3(cb.position.x + 12.0, cb.position.y + 0.8, cb.get_center().z)) - Vector3(0, 1.55, 0))
 	await frames(30)
 	await _filter_pair("98_scrap_dark")
+
+
+## Phase 7: the Blue Hole. SHOT_FILTER=1 for the retro filter. SHOT_ONLY=<prefix> for one view.
+func _cave_shots() -> void:
+	Dev.fast_bell = true
+	ScreenFilter.set_enabled(OS.get_environment("SHOT_FILTER") != "")
+	var only := OS.get_environment("SHOT_ONLY")
+	GameState.next_site = "cave"
+	w.dev_sail("cave")
+	await wait(1.0)
+	while w._busy or not (w.location is CaveSite):
+		await frames(5)
+	await frames(10)
+	w.dev_teleport("bell")
+	await frames(2)
+	w.bell._lever_use(w.player)
+	while w.bell.bell_state != DivingBell.BellState.BOTTOM:
+		await frames(4)
+	await frames(10)
+	for id in ["flippers", "tank_95", "headlamp_pro"]:
+		var g := ItemDB.create_item(id, GameState.rng)
+		if w.player.give_item(g):
+			w.player.equip(g as Gear)
+	var site := w.location as CaveSite
+	var cave := site.cave
+	for o in site.olms:
+		(o as Olm).set_physics_process(false)
+		(o as Olm).visible = false
+	var bz := w.bell.global_position
+	var H := Vector3(Cave.HOLE.x, 0, Cave.HOLE.y)
+	var want := func(nm: String) -> bool: return only == "" or nm.begins_with(only)
+	# The hole from the seabed, daylight.
+	if want.call("100"):
+		look(H + Vector3(16.0, Cave.SEABED_Y + 9.0, 12.0), H + Vector3(0, Cave.SEABED_Y - 10.0, 0) - Vector3(0, 1.55, 0))
+		await frames(20)
+		await shot("100_blue_hole")
+	# Entrance cavern: the bell, the sign, the way on.
+	if want.call("101"):
+		look(bz + Vector3(9.0, -0.8, 7.0), bz + Vector3(0, 1.0, 0))
+		await frames(20)
+		await shot("101_entrance_bell")
+		var sign_p := site.decor.get_node_or_null("Sign")
+		if sign_p != null:
+			var sp := (sign_p as Node3D).global_position
+			var fwd := (sign_p as Node3D).global_basis.z
+			look(sp + fwd * 4.5 - Vector3(0, 1.4, 0), sp - Vector3(0, 1.55, 0))
+			await frames(16)
+			await shot("101b_sign")
+	w.player.toggle_lamp()
+	# Passages by kind.
+	var n := 102
+	for kind in ["tunnel", "big", "squeeze", "rift", "low", "chimney"]:
+		if not want.call(str(n)):
+			n += 1
+			continue
+		for pi in cave.passages.size():
+			var ps: Dictionary = cave.passages[pi]
+			if ps["kind"] != kind or (ps["pts"] as Array).size() < 3 or (cave.passage_point(pi, 0.5) as Vector3).y > -55.0:
+				continue
+			var a := cave.passage_point(pi, 0.3)
+			var b := cave.passage_point(pi, 0.55)
+			look(a - Vector3(0, 1.0, 0), b - Vector3(0, 1.3, 0))
+			await frames(16)
+			await shot("%d_passage_%s" % [n, kind])
+			break
+		n += 1
+	# Rooms by flavour.
+	var rooms := {"108_big_room": func(c: Dictionary) -> bool: return c["size"] == "huge" or c["size"] == "big",
+		"109_small_room": func(c: Dictionary) -> bool: return c["size"] == "small" and c["theme"] == "" and c["depth"] > 3,
+		"110_glow_grotto": func(c: Dictionary) -> bool: return str(c["theme"]).begins_with("glow"),
+		"111_crystal_grotto": func(c: Dictionary) -> bool: return c["theme"] == "crystal",
+		}
+	for nm in rooms:
+		if not want.call(nm):
+			continue
+		for ci in cave.chambers.size():
+			var c: Dictionary = cave.chambers[ci]
+			if not (rooms[nm] as Callable).call(c):
+				continue
+			var cp: Vector3 = c["pos"]
+			var r: Vector3 = c["r"]
+			var from := cp + Vector3(-r.x * 0.7, -r.y * 0.1, -r.z * 0.5)
+			if not cave.is_open(from + Vector3(0, 0.8, 0), 0.6):
+				from = cp + Vector3(0, 0.2 - r.y * 0.3, 0)
+			look(from, cp + Vector3(r.x * 0.3, -r.y * 0.35, r.z * 0.4))
+			if nm == "110_glow_grotto":
+				from = site._floor_spot(ci)
+				look(from, from + Vector3(r.x * 0.6, r.y * 1.2, 0.3))
+			if nm == "110_glow_grotto":
+				w.player.toggle_lamp()
+			await frames(20)
+			await shot(nm)
+			if nm == "110_glow_grotto":
+				w.player.toggle_lamp()
+			break
+	# Down the great shaft into the Abyss.
+	if want.call("112"):
+		for pi in cave.passages.size():
+			if cave.passages[pi]["kind"] == "shaft":
+				var top := cave.passage_point(pi, 0.0)
+				var bot := cave.passage_point(pi, 1.0)
+				if top.y < bot.y:
+					var tmp := top
+					top = bot
+					bot = tmp
+				look(top + Vector3(1.0, -1.0, 0.5), bot - Vector3(0, 1.55, 0))
+				await frames(20)
+				await shot("112_shaft_down")
+				break
+	# Air bell: from below, then up in the air.
+	if want.call("113") and not site.air_pockets.is_empty():
+		var ap: Dictionary = site.air_pockets[0]
+		var c0: Vector3 = ap["center"]
+		look(c0 + Vector3(2.0, -4.2, 1.5), c0 + Vector3(0, 0.5, 0))
+		await frames(20)
+		await shot("113_air_bell_below")
+		look(c0 + Vector3(0.5, -1.25, 0.5), c0 + Vector3(2.5, -0.4, 2.0))
+		await frames(30)
+		await shot("113b_air_bell_inside")
+	# Scrap with motes in the dark (lamp off), then lamp on.
+	if want.call("114"):
+		var it0: Item = site.get_items()[0]
+		var ip := it0.global_position
+		var d := Vector3(3.0, 0, 2.0)
+		if not cave.is_open(ip + d + Vector3(0, 1.4, 0), 0.4):
+			d = Vector3(-3.0, 0, -2.0)
+		look(ip + d - Vector3(0, 0.3, 0), ip)
+		w.player.toggle_lamp()
+		await frames(40)
+		await shot("114_scrap_dark")
+		w.player.toggle_lamp()
+		await frames(10)
+		await shot("114b_scrap_lamp")
+	# The anglerfish: lure from where you'd first see it, then the fish lit up, then a strike.
+	if want.call("115") and not site.anglers.is_empty():
+		var an: Angler = site.anglers[0]
+		an.set_process(true)
+		var lp := an.lure_pos()
+		look(lp + an.facing() * 6.0 - Vector3(0, 1.2, 0), lp)
+		w.player.toggle_lamp()
+		await frames(40)
+		await shot("115_angler_lure_dark")
+		w.player.toggle_lamp()
+		await frames(10)
+		await shot("115b_angler_lure_lamp")
+		look(lp + an.facing() * 3.0 + Vector3(1.5, -1.0, 0), an.global_position + Vector3(0, -1.0, 0))
+		await frames(10)
+		await shot("115c_angler_body")
+		an._enter(Angler.S.STRIKE)
+		an._strike_hit = true
+		await wait(0.16)
+		await shot("115d_angler_strike")
+	# A loose stalactite, grit falling.
+	if want.call("116") and not site.traps.is_empty():
+		var tr: FallingStalactite = site.traps[0]
+		look(Vector3(tr.top.x + 3.5, tr._floor_y + 0.3, tr.top.z + 2.0), tr.top + Vector3.DOWN * tr.length * 0.6 - Vector3(0, 1.55, 0))
+		tr._grit.restart()
+		tr._grit.emitting = true
+		await frames(30)
+		await shot("116_loose_stalactite")
+	# An old guideline and a skeleton.
+	if want.call("117") and not site.decor.skeleton_spots.is_empty():
+		var sk: Vector3 = site.decor.skeleton_spots[0]
+		look(sk + Vector3(2.5, 0.2, 1.8), sk - Vector3(0, 1.35, 0))
+		await frames(16)
+		await shot("117_skeleton_line")
+	# Olm: in the beam, a few metres ahead, curving across the room.
+	if want.call("118"):
+		var o: Olm = site.olms[0]
+		o.visible = true
+		var ci2 := -1
+		for ci in cave.chambers.size():
+			var cc: Dictionary = cave.chambers[ci]
+			if (cc["size"] == "medium" or cc["size"] == "big") and (cc["pos"] as Vector3).y < -60.0 and not cc["air"]:
+				ci2 = ci
+				break
+		var cp2: Vector3 = cave.chambers[ci2]["pos"]
+		var eye := cp2 + Vector3(-5.0, -1.0, 0.0)
+		look(eye - Vector3(0, 1.55, 0), cp2 + Vector3(1.0, -1.2, 0.5))
+		var head := cp2 + Vector3(-0.5, -0.6, -1.5)
+		o._heading = Vector3(-0.6, 0, 1).normalized()
+		o._trail.clear()
+		for i in int(Olm.LENGTH / 0.1) + 4:
+			var t := float(i) * 0.1
+			o._trail.append(head - o._heading * t + Vector3(sin(t * 0.9) * 1.2, -sin(t * 0.5) * 0.3, 0))
+		o.global_position = head
+		o._head_lift = 0.5
+		o._jaw = 0.35
+		o._update_body(0.016)
+		await frames(16)
+		await shot("118_olm")
+		o._jaw = 1.0
+		o._update_body(0.016)
+		look(head + o._heading * 2.2 - Vector3(0, 1.4, 0), head)
+		await frames(8)
+		await shot("118b_olm_face")
+	# Collapse: rubble plug.
+	if want.call("119"):
+		w.player.teleport(site._floor_spot(0), 0.0)
+		site.dev_collapse_near()
+		var cpi := -1
+		for pi in cave.passages.size():
+			if cave.passages[pi]["collapsed"]:
+				cpi = pi
+		if cpi != -1:
+			var at := cave.passage_point(cpi, 0.5)
+			var tw := cave.passage_point(cpi, 0.2)
+			look(tw + (tw - at).normalized() * 1.5 - Vector3(0, 1.2, 0), at - Vector3(0, 1.4, 0))
+			await wait(3.0)
+			await shot("119_collapse")
+	# A guideline you laid.
+	if want.call("120"):
+		var reel := ItemDB.create_item("guide_reel", GameState.rng) as GuideReel
+		site.items_root.add_child(reel)
+		var e0 := site._floor_spot(0)
+		w.player.teleport(e0, 0.0)
+		await frames(2)
+		w.player.give_item(reel)
+		reel.use_item(w.player)
+		var pi3: int = (cave.adj[0][0] as Array)[1]
+		var pts: Array = (cave.passages[pi3]["pts"] as Array).duplicate()
+		if cave.passages[pi3]["b"] == 0:
+			pts.reverse()
+		for s in pts.size() - 1:
+			for k in 8:
+				w.player.global_position = (pts[s] as Vector3).lerp(pts[s + 1], float(k) / 8.0) - Vector3(0, 0.55, 0)
+				await get_tree().physics_frame
+				await frames(1)
+		reel.use_item(w.player)
+		var back: Vector3 = pts[pts.size() - 2]
+		var last: Vector3 = pts[pts.size() - 1]
+		look(last - Vector3(0, 1.3, 0) + (last - back).normalized() * 0.5, back - Vector3(0, 1.6, 0))
+		await frames(16)
+		await shot("120_guideline")

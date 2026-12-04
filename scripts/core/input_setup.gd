@@ -14,6 +14,7 @@ static func ensure_actions() -> void:
 	_keys("drop", [KEY_G])
 	_keys("watch", [KEY_V])                  # hold: look at your dive watch
 	_keys("lamp", [KEY_F])                   # headlamp on/off
+	_keys("hold_breath", [KEY_Q])            # hold: no bubbles, no noise (uses stamina)
 	_keys("slot_1", [KEY_1])
 	_keys("slot_2", [KEY_2])
 	_keys("slot_3", [KEY_3])

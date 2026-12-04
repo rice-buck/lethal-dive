@@ -29,12 +29,18 @@ var speed_bonus := 0.0             # flippers
 ## Worn equipment (Gear items, kept in the hidden stash). Kept when you die.
 var gear := {"flippers": null, "tank": null, "headlamp": null}
 var headlamp: SpotLight3D
+var _lamp_spill: OmniLight3D
 var lamp_on := false
 
 var slots: Array = []
 var selected := 0
 
 var in_air_pocket := false
+var water_y := Balance.WATER_Y   # the water line above you (the sea surface, or a cave air bell's)
+var cave_pocket := -1            # index of the cave air bell your head is in (-1 = none)
+var holding_breath := false      # Q: no bubbles, no breathing sound (blind olms hunt by sound)
+var _vapor: CPUParticles3D
+var _vapor_t := 0.0
 var head_under := false
 var sprinting := false
 var _stuck_t := 0.0
@@ -102,9 +108,24 @@ func build() -> void:
 	headlamp.light_color = Color(0.95, 0.97, 1.0)
 	headlamp.spot_attenuation = 0.9
 	headlamp.spot_angle_attenuation = 1.6
+	# Generous bias: the cave walls are one big self-shadowing mesh, and a tight bias draws
+	# contour-line acne all over them.
+	headlamp.shadow_bias = 0.12
+	headlamp.shadow_normal_bias = 2.5
 	headlamp.position = Vector3(0.0, 0.08, -0.05)
 	headlamp.visible = false
 	camera.add_child(headlamp)
+	# Back-scatter: the beam lights up the water around you a little, so walls just outside the
+	# cone are faintly there instead of pitch black.
+	_lamp_spill = OmniLight3D.new()
+	_lamp_spill.name = "Spill"
+	_lamp_spill.light_color = Color(0.8, 0.88, 0.95)
+	_lamp_spill.omni_range = 7.0
+	_lamp_spill.omni_attenuation = 1.6
+	_lamp_spill.shadow_enabled = false
+	_lamp_spill.light_specular = 0.0
+	_lamp_spill.position = Vector3(0, 0, -1.2)
+	headlamp.add_child(_lamp_spill)
 
 	bubbles = CPUParticles3D.new()
 	bubbles.amount = 14
@@ -255,7 +276,12 @@ func _physics_process(delta: float) -> void:
 		input_dir = Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 		up = Input.get_action_strength("move_up") - Input.get_action_strength("move_down")
 		var want_sprint := Input.is_action_pressed("sprint") and (input_dir.length() > 0.1 or absf(up) > 0.1)
+		holding_breath = Input.is_action_pressed("hold_breath") and head_under and not _exhausted and stamina > 0.0
+		if holding_breath:
+			want_sprint = false
 		sprinting = want_sprint and stamina > 0.0 and not _exhausted
+	else:
+		holding_breath = false
 	rig.want_watch = _can_act() and Input.is_action_pressed("watch")
 	_update_stamina(delta)
 
@@ -282,7 +308,18 @@ func _update_stamina(delta: float) -> void:
 		stamina = 1.0
 		_exhausted = false
 		return
-	if sprinting:
+	if holding_breath:
+		stamina = maxf(stamina - delta / Balance.BREATH_HOLD_SECONDS, 0.0)
+		_stam_delay = Balance.STAMINA_REFILL_DELAY
+		if stamina <= 0.0:
+			# Can't hold it any longer: a big burst of bubbles and a cough. Loud.
+			_exhausted = true
+			holding_breath = false
+			_breath_t = 0.0
+			bubbles.restart()
+			Sfx.play("exhale_burst", self, -2.0)
+			world.noise_event(global_position, Balance.NOISE_FORCED_EXHALE)
+	elif sprinting:
 		stamina = maxf(stamina - delta / Balance.STAMINA_SPRINT_SECONDS, 0.0)
 		_stam_delay = Balance.STAMINA_REFILL_DELAY
 		if stamina <= 0.0:
@@ -303,9 +340,23 @@ func is_exhausted() -> bool:
 func _update_water_flags() -> void:
 	var head_pos := head.global_position
 	var bell := world.bell
-	in_air_pocket = bell.is_point_inside(head_pos) or bell.is_point_inside(global_position + Vector3(0, 0.5, 0))
-	head_under = head_pos.y < Balance.WATER_Y and not in_air_pocket
-	var body_in_water := global_position.y + 0.9 < Balance.WATER_Y and not in_air_pocket
+	var was_pocket := cave_pocket
+	cave_pocket = -1
+	water_y = Balance.WATER_Y
+	# Under a cave air bell the "surface" is the bell's water line: you tread water there with your
+	# head in the trapped air, exactly like at the sea surface.
+	if world.location != null and world.location.has_method("water_level_at"):
+		var wl: Array = world.location.call("water_level_at", global_position)
+		if int(wl[1]) != -1:
+			water_y = float(wl[0])
+			if head_pos.y > water_y and world.location.call("air_pocket_at", head_pos) != -1:
+				cave_pocket = int(wl[1])
+	if cave_pocket != -1 and was_pocket == -1:
+		Sfx.play("gasp", self, -4.0, randf_range(0.95, 1.05))
+	var in_bell := bell.is_point_inside(head_pos) or bell.is_point_inside(global_position + Vector3(0, 0.5, 0))
+	in_air_pocket = cave_pocket != -1 or in_bell
+	head_under = head_pos.y < water_y and not in_air_pocket
+	var body_in_water := global_position.y + 0.9 < water_y and not in_bell
 	if not Dev.noclip:
 		mode = Mode.SWIM if body_in_water else Mode.FOOT
 	# Floating motion while swimming/flying: no floor snapping, every surface is a wall.
@@ -351,7 +402,7 @@ func _move_swim(delta: float, input_dir: Vector2, up: float) -> void:
 	# Buoyancy: heavy loot drags you down.
 	velocity.y -= (Balance.BASE_SINK + total_weight() * Balance.SINK_PER_LB) * delta
 	# Can't leave the water by swimming up — just bob at the surface.
-	if head.global_position.y > Balance.WATER_Y + 0.3 and velocity.y > 0.0:
+	if head.global_position.y > water_y + 0.3 and velocity.y > 0.0:
 		velocity.y = 0.0
 	move_and_slide()
 	_check_stuck(delta, wish, before)
@@ -420,7 +471,16 @@ func _update_vitals(delta: float) -> void:
 		oxygen = max_oxygen
 		health = Balance.MAX_HEALTH
 		return
-	if in_air_pocket and world.bell.bell_state != DivingBell.BellState.DOCKED:
+	if cave_pocket != -1:
+		# A cave air bell: breathe the trapped air, and it tops your tank up while it lasts.
+		if oxygen < max_oxygen:
+			var want2 := minf(Balance.AIR_POCKET_REFILL_RATE * delta, max_oxygen - oxygen)
+			oxygen += float(world.location.call("breathe_pocket", cave_pocket, want2))
+		_vapor_t += delta
+		if _vapor_t > 3.4:
+			_vapor_t = 0.0
+			_puff_vapor()
+	elif in_air_pocket and world.bell.bell_state != DivingBell.BellState.DOCKED:
 		# Breathing bell air; the bell also tops up your tank from its reserve.
 		if oxygen < max_oxygen:
 			var want := minf(Balance.BELL_REFILL_RATE * delta, max_oxygen - oxygen)
@@ -429,10 +489,11 @@ func _update_vitals(delta: float) -> void:
 		var burn := Balance.SPRINT_O2_MULT if (sprinting and mode == Mode.SWIM) else 1.0
 		oxygen = maxf(oxygen - delta * burn, 0.0)
 		_breath_t += delta
-		if _breath_t > 3.5:
+		if _breath_t > 3.5 and not holding_breath:
 			_breath_t = 0.0
 			bubbles.restart()
 			Sfx.play("breath", self, -16.0, randf_range(0.9, 1.1))
+			world.noise_event(global_position, Balance.NOISE_BREATH)
 	elif global_position.y > Balance.WATER_Y + 0.5:
 		oxygen = minf(max_oxygen, oxygen + Balance.SURFACE_REFILL_RATE * delta)
 	# (treading water at the surface: breathing air, tank untouched)
@@ -568,6 +629,7 @@ func _apply_gear(old: Gear = null) -> void:
 		headlamp.spot_angle = float(hl.lamp[1])
 		headlamp.light_energy = float(hl.lamp[2])
 		headlamp.shadow_enabled = bool(hl.lamp[4])
+		_lamp_spill.light_energy = headlamp.light_energy * 0.07
 	headlamp.visible = lamp_on
 	var _unused := old
 
@@ -603,6 +665,7 @@ func _update_lamp(delta: float) -> void:
 			# Dying battery: dim and flicker.
 			e *= lerpf(0.3, 1.0, frac / 0.15) * (0.6 + 0.4 * absf(sin(Time.get_ticks_msec() * 0.023)) if randf() < 0.3 else 1.0)
 		headlamp.light_energy = e
+		_lamp_spill.light_energy = e * 0.07
 		if hl.charge <= 0.0:
 			lamp_on = false
 			headlamp.visible = false
@@ -755,6 +818,8 @@ func drop_selected() -> void:
 	it.on_dropped(world.get_drop_parent(target), xf, velocity * 0.5 + fwd * 0.8)
 	_refresh_held()
 	Sfx.play("drop", self, -10.0, randf_range(0.9, 1.1))
+	if head_under:
+		world.noise_event(target, Balance.NOISE_DROP)
 
 
 func _use_selected() -> void:
@@ -776,6 +841,11 @@ func scan() -> void:
 		if it.global_position.distance_to(camera.global_position) > Balance.SCAN_RANGE:
 			continue
 		it.show_scan(Balance.SCAN_SHOW_SECONDS)
+	# Things that only look like scrap (anglerfish lures) answer too... not quite right.
+	for node in get_tree().get_nodes_in_group("fake_scrap"):
+		var n3 := node as Node3D
+		if n3 != null and n3.global_position.distance_to(camera.global_position) <= Balance.SCAN_RANGE:
+			n3.call("show_scan", Balance.SCAN_SHOW_SECONDS)
 	Sfx.play("scan", self, -8.0)
 	_spawn_scan_wave()
 
@@ -815,6 +885,54 @@ func take_hit(amount: float, cause: String, from: Vector3) -> void:
 	_blood_burst.restart()
 	world.hud.hit_flash()
 	damage(amount, cause)
+
+
+## How far away a listening monster can hear you right now (fins, sprinting). Breathing is
+## separate: each exhale is a noise event (see _update_vitals), and holding your breath stops it.
+## Is the camera out of the water (above the sea, or up in a cave air bell)?
+func camera_in_air() -> bool:
+	var cy := camera.global_position.y
+	return cy > Balance.WATER_Y or (cave_pocket != -1 and cy > water_y)
+
+
+func noise_radius() -> float:
+	if dead or not head_under:
+		return 0.0
+	var r := velocity.length() * Balance.NOISE_MOVE_PER_MPS
+	if sprinting:
+		r += Balance.NOISE_SPRINT_BONUS
+	return r
+
+
+## Your breath fogging in a cave air bell.
+func _puff_vapor() -> void:
+	if _vapor == null:
+		_vapor = CPUParticles3D.new()
+		_vapor.one_shot = true
+		_vapor.amount = 14
+		_vapor.lifetime = 2.2
+		_vapor.explosiveness = 0.7
+		_vapor.direction = Vector3(0, 0.3, -1)
+		_vapor.spread = 25.0
+		_vapor.initial_velocity_min = 0.2
+		_vapor.initial_velocity_max = 0.5
+		_vapor.gravity = Vector3(0, 0.08, 0)
+		_vapor.scale_amount_min = 1.0
+		_vapor.scale_amount_max = 2.5
+		var m := SphereMesh.new()
+		m.radius = 0.05
+		m.height = 0.1
+		m.radial_segments = 6
+		m.rings = 3
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = Color(0.9, 0.95, 1.0, 0.12)
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.material = mat
+		_vapor.mesh = m
+		_vapor.position = Vector3(0, -0.08, -0.25)
+		camera.add_child(_vapor)
+	_vapor.restart()
 
 
 func add_trauma(t: float) -> void:

@@ -12,16 +12,27 @@ Each phase ends with something playable for feedback.
 | 4b. Reef feedback | Coral maze rebuild (Spine removed), eels, harder shark (chase + lunge), visible diver body + swimming arms, held items locked to view, floating labels removed | ✅ built |
 | 5. Shop & equipment | Terminal store (BUY + confirm), drone delivery + supply crate on the pad, tanks (7.5/9.5 min), flippers (+20%), headlamps (F, battery), spear gun (reel scrap, hurt shark, scare morays), spears + flares for sale | ✅ built |
 | 6. Shipwreck + haunted diver | Sunken steamer with 14 rooms on 4 levels (holds, engine room, cabins, galley, mess, captain's cabin, radio room, bridge), doors/hatches/hull breach, debris field, rust shader, 3 wreck-only scrap items; haunted diver (breathing + bubbles, wander/investigate/hunt/aim/search, slow reload, shoots out of openings, never leaves the ship, 3 spears banish him); terminal ROUTE + SITES, helm sails to the chosen site | ✅ built |
-| 7. The depths + octopus | Dark open map, octopus camouflage/ambush/grab, light as the counter | |
-| 8. Travel & balance | Map selection at the helm with travel costs, quota scaling, full-run tuning | |
-| 9. Horror polish | Audio (most important), real models, menus, saving | |
-| 10. Co-op (optional) | Networking, proximity voice | |
+| 7. The Blue Hole | Cave map generated per visit (~230 chambers, mostly small, down to ~128 m, squeezes/rifts/crawls/chimneys/the Abyss shaft, loops + dead ends), formations, crystal + glowworm grottos, air bells, old guidelines + skeletons, passage collapses that never cut you off, loose stalactites; olm (blind, hunts by sound, hold breath with Q, too big for tight passages), anglerfish (lure mimics scrap); guideline reel; 5 cave scrap items; scrap now shows drifting motes instead of a glow | ✅ built |
+| 8. The depths + octopus | Dark open map, octopus camouflage/ambush/grab, light as the counter | |
+| 9. Travel & balance | Map selection at the helm with travel costs, quota scaling, full-run tuning | |
+| 10. Horror polish | Audio (most important), real models, menus, saving | |
+| 11. Co-op (optional) | Networking, proximity voice | |
 
 | 4c. HUD & gear | Watch (V) + scanner tablet (Q), stamina, no health/air bars, retro ship/bell screens + typed terminal, moray redesign, GPU fish schools, treading-water arms | ✅ built |
 
 | 5b. Feedback round | Random reef per visit, moray comes out 7 m + head fixed to body, turtle direction, terminal keeps focus, unstuck + fewer snag colliders, back-swim animation, bell door with porthole | ✅ built |
 
 | 6b. Wreck feedback | Titanic-size liner generated per visit (~400 rooms, 7 decks, Grand Staircase, boiler/engine rooms, holds), name welded on the hull, 3 divers rebuilt (skeleton + IK, walk/swim animations, notice, lead aiming, gun-butt charge), scanner removed and scrap glints/glows, sharper filter | ✅ built |
+
+## Feedback wanted after Phase 7
+- Getting lost: too easy, too hard? Did the old guidelines, glowworm grottos and your reel help? (map size:
+  `Cave._gen_layout` target chamber count; reel: `REEL_LENGTH`)
+- The olm: can you hear it coming? Does holding your breath feel like a fair escape? (`OLM_*`, `NOISE_*`,
+  `BREATH_HOLD_SECONDS`)
+- The anglerfish: did it fool you? Too punishing at 80 damage? (`ANGLER_*`)
+- Collapses and stalactites: annoying in a good way, or just annoying? (`COLLAPSE_*`, `STALACTITE_*`)
+- Scrap motes: easy enough to spot without being a beacon?
+- Performance on your Mac: how long does the trip to the Blue Hole take to load, and any stutter inside?
 
 ## Feedback wanted after Phase 6b
 - The liner: is she too big or too maze-like for one tank of air? Any room you couldn't get into or out of?

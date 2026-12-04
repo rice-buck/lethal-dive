@@ -7,7 +7,9 @@ const RATE := 22050
 const ALL := ["amb_surface", "amb_under", "breath", "heartbeat", "sting", "bite", "bell_clank", "lever",
 	"winch", "pickup", "drop", "stow", "scan", "sell", "flare_ignite", "flare_loop", "splash", "warn",
 	"death", "step", "creak", "drone", "eel_hiss", "radar_ping", "watch_beep", "eel_lunge", "key_click", "crt_on", "spear_fire", "spear_reload", "drone_buzz", "crate_open", "shark_hurt",
-	"diver_breath", "diver_aim", "diver_fire", "diver_banish", "metal_groan", "spear_hit_player", "boot_clank", "diver_spot", "diver_strike"]
+	"diver_breath", "diver_aim", "diver_fire", "diver_banish", "metal_groan", "spear_hit_player", "boot_clank", "diver_spot", "diver_strike",
+	"drip", "cave_rumble", "rock_crack", "rock_fall", "pebbles", "olm_click", "olm_roar", "chomp", "gasp", "exhale_burst",
+	"angler_creak", "reel_click", "reel_tie"]
 
 static var _cache: Dictionary = {}
 static var _lowpass_idx := -1
@@ -145,6 +147,32 @@ static func _generate(id: String) -> AudioStreamWAV:
 			return _wav(_metal_groan(rng), false)
 		"spear_hit_player":
 			return _wav(_spear_hit_player(rng), false)
+		"drip":
+			return _wav(_drip(rng), false)
+		"cave_rumble":
+			return _wav(_cave_rumble(rng), false)
+		"rock_crack":
+			return _wav(_rock_crack(rng), false)
+		"rock_fall":
+			return _wav(_rock_fall(rng), false)
+		"pebbles":
+			return _wav(_pebbles(rng), false)
+		"olm_click":
+			return _wav(_olm_click(rng), false)
+		"olm_roar":
+			return _wav(_olm_roar(rng), false)
+		"chomp":
+			return _wav(_chomp(rng), false)
+		"gasp":
+			return _wav(_gasp(rng), false)
+		"exhale_burst":
+			return _wav(_exhale_burst(rng), false)
+		"angler_creak":
+			return _wav(_angler_creak(rng), false)
+		"reel_click":
+			return _wav(_reel_click(rng), false)
+		"reel_tie":
+			return _wav(_reel_tie(rng), false)
 		"boot_clank":
 			return _wav(_boot_clank(rng), false)
 		"diver_spot":
@@ -626,6 +654,183 @@ static func _spear_hit_player(rng: RandomNumberGenerator) -> PackedFloat32Array:
 		var w := rng.randf_range(-1.0, 1.0)
 		d[i] = (sin(TAU * 90.0 * t) * exp(-t * 18.0) + w * 0.4 * exp(-t * 30.0) + sin(TAU * 2300.0 * t) * 0.15 * exp(-t * 9.0))
 	return _normalize(d, 0.8)
+
+
+static func _drip(rng: RandomNumberGenerator) -> PackedFloat32Array:
+	# A water drop landing in a cave: a short rising "plink" with a little resonance.
+	var d := _buf(0.5)
+	var f0 := rng.randf_range(900.0, 1500.0)
+	var ph := 0.0
+	for i in d.size():
+		var t := float(i) / RATE
+		ph += TAU * (f0 + 900.0 * minf(t * 25.0, 1.0)) / RATE
+		d[i] = sin(ph) * exp(-t * 18.0) + sin(ph * 0.5) * 0.3 * exp(-t * 9.0)
+	return _normalize(d, 0.5)
+
+
+static func _cave_rumble(rng: RandomNumberGenerator) -> PackedFloat32Array:
+	# Rock shifting somewhere: a long low rumble with grinding crackle.
+	var d := _buf(3.5)
+	var lp := 0.0
+	var lp2 := 0.0
+	for i in d.size():
+		var t := float(i) / RATE
+		var w := rng.randf_range(-1.0, 1.0)
+		lp += (w - lp) * 0.01
+		lp2 += (w - lp2) * 0.15
+		var env := sin(PI * t / 3.5) * (0.7 + 0.3 * sin(t * 5.0))
+		var crackle := lp2 * (1.0 if rng.randf() < 0.02 else 0.15)
+		d[i] = (lp * 12.0 + crackle) * env
+	return _normalize(d, 0.8)
+
+
+static func _rock_crack(rng: RandomNumberGenerator) -> PackedFloat32Array:
+	# A sharp crack of stone, then a short grind.
+	var d := _buf(0.9)
+	var lp := 0.0
+	for i in d.size():
+		var t := float(i) / RATE
+		var w := rng.randf_range(-1.0, 1.0)
+		lp += (w - lp) * 0.3
+		var crack := w * exp(-t * 60.0) + sin(TAU * 1800.0 * t) * 0.3 * exp(-t * 40.0)
+		var grind := lp * 0.5 * smoothstep(0.05, 0.15, t) * exp(-t * 4.0)
+		d[i] = crack + grind
+	return _normalize(d, 0.85)
+
+
+static func _rock_fall(rng: RandomNumberGenerator) -> PackedFloat32Array:
+	# Rocks crashing down: several heavy impacts in a heap.
+	var d := _buf(1.6)
+	var hits: Array = []
+	for k in 9:
+		hits.append([rng.randf_range(0.0, 0.9), rng.randf_range(0.4, 1.0), rng.randf_range(50.0, 120.0)])
+	for i in d.size():
+		var t := float(i) / RATE
+		var v := 0.0
+		for h in hits:
+			var ht: float = t - float(h[0])
+			if ht > 0.0:
+				v += (sin(TAU * float(h[2]) * ht) + rng.randf_range(-0.6, 0.6)) * float(h[1]) * exp(-ht * 14.0)
+		d[i] = v
+	return _normalize(d, 0.9)
+
+
+static func _pebbles(rng: RandomNumberGenerator) -> PackedFloat32Array:
+	# A thin trickle of grit: tiny ticks.
+	var d := _buf(0.8)
+	for k in 12:
+		var t0 := rng.randf_range(0.0, 0.7)
+		var f := rng.randf_range(2500.0, 4500.0)
+		var s0 := int(t0 * RATE)
+		for j in int(0.02 * RATE):
+			if s0 + j < d.size():
+				var tt := float(j) / RATE
+				d[s0 + j] += sin(TAU * f * tt) * exp(-tt * 300.0) * rng.randf_range(0.3, 1.0)
+	return _normalize(d, 0.5)
+
+
+static func _olm_click(rng: RandomNumberGenerator) -> PackedFloat32Array:
+	# A burst of wet clicks, like knuckles under water.
+	var d := _buf(0.7)
+	var n := rng.randi_range(4, 7)
+	for k in n:
+		var t0 := float(k) * rng.randf_range(0.07, 0.1)
+		var s0 := int(t0 * RATE)
+		var f := rng.randf_range(380.0, 620.0)
+		for j in int(0.05 * RATE):
+			if s0 + j < d.size():
+				var tt := float(j) / RATE
+				d[s0 + j] += (sin(TAU * f * tt) + rng.randf_range(-0.5, 0.5)) * exp(-tt * 90.0)
+	return _normalize(d, 0.7)
+
+
+static func _olm_roar(rng: RandomNumberGenerator) -> PackedFloat32Array:
+	# A gaping, gurgling bellow through water.
+	var d := _buf(1.4)
+	var ph := 0.0
+	var lp := 0.0
+	for i in d.size():
+		var t := float(i) / RATE
+		var w := rng.randf_range(-1.0, 1.0)
+		lp += (w - lp) * 0.05
+		ph += TAU * (70.0 + 30.0 * sin(t * 13.0) + 40.0 * t) / RATE
+		var env := minf(t * 8.0, 1.0) * exp(-t * 1.6)
+		d[i] = (sin(ph) * 0.5 + sin(ph * 1.5) * 0.25 + lp * 3.0) * env
+	return _normalize(d, 0.9)
+
+
+static func _chomp(rng: RandomNumberGenerator) -> PackedFloat32Array:
+	# Jaws snapping shut: a heavy wet thud.
+	var d := _buf(0.6)
+	var lp := 0.0
+	for i in d.size():
+		var t := float(i) / RATE
+		var w := rng.randf_range(-1.0, 1.0)
+		lp += (w - lp) * 0.2
+		d[i] = sin(TAU * (110.0 - 60.0 * t) * t) * exp(-t * 10.0) + lp * 1.5 * exp(-t * 20.0)
+	return _normalize(d, 0.9)
+
+
+static func _gasp(rng: RandomNumberGenerator) -> PackedFloat32Array:
+	# Breaking into air: a sharp inhale through the regulator, then a sigh.
+	var d := _buf(1.3)
+	var lp := 0.0
+	for i in d.size():
+		var t := float(i) / RATE
+		var w := rng.randf_range(-1.0, 1.0)
+		lp += (w - lp) * 0.3
+		var inhale := smoothstep(0.0, 0.15, t) * (1.0 - smoothstep(0.3, 0.45, t))
+		var sigh := smoothstep(0.6, 0.75, t) * exp(-(t - 0.75) * 4.0) * 0.5
+		d[i] = lp * (inhale + sigh)
+	return _normalize(d, 0.6)
+
+
+static func _exhale_burst(rng: RandomNumberGenerator) -> PackedFloat32Array:
+	# Couldn't hold it: a cough and a big roar of bubbles.
+	var d := _buf(1.6)
+	var lp := 0.0
+	for i in d.size():
+		var t := float(i) / RATE
+		var w := rng.randf_range(-1.0, 1.0)
+		lp += (w - lp) * 0.12
+		var cough := sin(TAU * 140.0 * t) * exp(-t * 20.0)
+		var ph := fmod(t * 16.0, 1.0)
+		var bubbles := sin(TAU * (300.0 + 500.0 * ph) * t) * exp(-ph * 5.0) * smoothstep(0.1, 0.2, t) * exp(-t * 1.5)
+		d[i] = cough + bubbles * 0.6 + lp * 1.5 * exp(-t * 2.0)
+	return _normalize(d, 0.85)
+
+
+static func _angler_creak(rng: RandomNumberGenerator) -> PackedFloat32Array:
+	# Something big opening its mouth very slowly: a low creak.
+	var d := _buf(0.8)
+	var ph := 0.0
+	for i in d.size():
+		var t := float(i) / RATE
+		ph += TAU * (60.0 + 20.0 * t + rng.randf_range(-6.0, 6.0)) / RATE
+		var saw := fmod(ph / TAU, 1.0) * 2.0 - 1.0
+		d[i] = saw * sin(PI * t / 0.8) * (0.6 + 0.4 * sin(t * 90.0))
+	return _normalize(d, 0.55)
+
+
+static func _reel_click(rng: RandomNumberGenerator) -> PackedFloat32Array:
+	# The ratchet of a guideline reel paying out.
+	var d := _buf(0.25)
+	for k in 4:
+		var s0 := int(float(k) * 0.05 * RATE)
+		for j in int(0.01 * RATE):
+			if s0 + j < d.size():
+				var tt := float(j) / RATE
+				d[s0 + j] += sin(TAU * 2600.0 * tt) * exp(-tt * 500.0) * rng.randf_range(0.7, 1.0)
+	return _normalize(d, 0.5)
+
+
+static func _reel_tie(rng: RandomNumberGenerator) -> PackedFloat32Array:
+	# Line pulled tight round a rock: a taut twang.
+	var d := _buf(0.4)
+	for i in d.size():
+		var t := float(i) / RATE
+		d[i] = sin(TAU * (520.0 + rng.randf_range(-2.0, 2.0)) * t) * exp(-t * 12.0) + sin(TAU * 1040.0 * t) * 0.3 * exp(-t * 18.0)
+	return _normalize(d, 0.5)
 
 
 static func _boot_clank(rng: RandomNumberGenerator) -> PackedFloat32Array:
