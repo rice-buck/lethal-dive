@@ -41,6 +41,11 @@ var _lever: Node3D
 var _bubbles: CPUParticles3D
 var _was_wet := false
 var _t := 0.0
+var _door: Node3D
+var _door_shape: CollisionShape3D
+var _door_open := 1.0          # 0 = shut, 1 = wide open
+var _door_target := 1.0
+const DOOR_SWING := -1.75     # radians; swings outward
 
 
 static func panel_dir(deg: float) -> Vector3:
@@ -58,6 +63,7 @@ func build(boat: Node3D, dock: Vector3, anchor: Vector3) -> void:
 	collision_mask = 0
 	_build_collision()
 	_build_visual()
+	_build_door()
 	_build_lights()
 	stow_root = Node3D.new()
 	stow_root.name = "Stowed"
@@ -114,6 +120,114 @@ func _build_collision() -> void:
 			var bs := BoxShape3D.new()
 			bs.size = Vector3(SIDE + 0.12, H, T)
 			Geo.add_shape(self, bs, Vector3(d.x, H * 0.5, d.z), Vector3(0, deg, 0))
+
+
+## Hinged steel door with a round porthole. Shut while the bell travels (you can't swim out on
+## the way down or up); swings open on deck and on the seafloor.
+func _build_door() -> void:
+	_door = Node3D.new()
+	_door.name = "Door"
+	_door.position = Vector3(DOOR_W * 0.5, 0.0, -(A + T * 0.5))
+	add_child(_door)
+	var k := MeshKit.new()
+	var yellow := Color(0.96, 0.72, 0.07)
+	var dark := Color(0.12, 0.12, 0.13)
+	var brass := Color(0.78, 0.6, 0.25)
+	var w := DOOR_W - 0.04
+	var h := DOOR_H - 0.03
+	var th := 0.08
+	var cx := -DOOR_W * 0.5                 # door centre, relative to the hinge
+	var wy := 1.55                          # window height
+	var hole := 0.2                         # half-size of the square cut-out
+	var r := 0.16                           # glass radius
+	# Plate around a square cut-out.
+	k.box(Vector3(w, wy - hole, th), Transform3D(Basis(), Vector3(cx, (wy - hole) * 0.5, 0)), yellow)
+	k.box(Vector3(w, h - wy - hole, th), Transform3D(Basis(), Vector3(cx, wy + hole + (h - wy - hole) * 0.5, 0)), yellow)
+	var side_w := (w - hole * 2.0) * 0.5
+	for sx in [-1.0, 1.0]:
+		k.box(Vector3(side_w, hole * 2.0, th), Transform3D(Basis(), Vector3(cx + float(sx) * (hole + side_w * 0.5), wy, 0)), yellow)
+	# Fill the square's corners down to the round window (both faces + the rim inside).
+	var segs := 20
+	for i in segs:
+		var a0 := TAU * float(i) / segs
+		var a1 := TAU * float(i + 1) / segs
+		var c0 := Vector2(cos(a0), sin(a0))
+		var c1 := Vector2(cos(a1), sin(a1))
+		var s0 := c0 / maxf(absf(c0.x), absf(c0.y)) * hole
+		var s1 := c1 / maxf(absf(c1.x), absf(c1.y)) * hole
+		for face in [-1.0, 1.0]:
+			var z := float(face) * th * 0.5
+			var o := Vector3(cx, wy, z)
+			k.quad(o + Vector3(c0.x * r, c0.y * r, 0), o + Vector3(c1.x * r, c1.y * r, 0), o + Vector3(s1.x, s1.y, 0), o + Vector3(s0.x, s0.y, 0), Vector3(0, 0, float(face)), yellow)
+		k.quad(Vector3(cx + c0.x * r, wy + c0.y * r, -th * 0.5), Vector3(cx + c1.x * r, wy + c1.y * r, -th * 0.5),
+			Vector3(cx + c1.x * r, wy + c1.y * r, th * 0.5), Vector3(cx + c0.x * r, wy + c0.y * r, th * 0.5), -Vector3(c0.x + c1.x, c0.y + c1.y, 0).normalized(), dark)
+	for face in [-1.0, 1.0]:
+		k.torus(r + 0.025, 0.028, Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(cx, wy, float(face) * (th * 0.5 + 0.01))), brass, 20, 6)
+		for b in 8:
+			var ba := TAU * float(b) / 8.0
+			k.sphere(0.014, Transform3D(Basis(), Vector3(cx + cos(ba) * (r + 0.06), wy + sin(ba) * (r + 0.06), float(face) * (th * 0.5 + 0.012))), brass, 3, 5)
+	# Hinges, wheel handle on both sides, rubber seal stripe.
+	for hy in [0.35, h - 0.35]:
+		k.cylinder(0.04, 0.04, 0.22, Transform3D(Basis(), Vector3(0.0, float(hy), 0)), dark, 8)
+	for face in [-1.0, 1.0]:
+		var hz := float(face) * (th * 0.5 + 0.06)
+		k.torus(0.1, 0.014, Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(cx - 0.32, 1.05, hz)), Color(0.8, 0.15, 0.1), 14, 5)
+		k.rod(Vector3(cx - 0.32, 1.05, hz - float(face) * 0.06), Vector3(cx - 0.32, 1.05, hz), 0.02, 0.02, dark, 6)
+		k.box(Vector3(w, 0.05, 0.01), Transform3D(Basis(), Vector3(cx, h - 0.12, float(face) * (th * 0.5 + 0.005))), dark)
+		k.box(Vector3(w, 0.05, 0.01), Transform3D(Basis(), Vector3(cx, 0.12, float(face) * (th * 0.5 + 0.005))), dark)
+	var mat := StandardMaterial3D.new()
+	mat.vertex_color_use_as_albedo = true
+	mat.roughness = 0.55
+	mat.metallic = 0.3
+	var mi := MeshInstance3D.new()
+	mi.mesh = k.commit()
+	mi.material_override = mat
+	_door.add_child(mi)
+	# Glass.
+	var glass := MeshInstance3D.new()
+	var gm := CylinderMesh.new()
+	gm.top_radius = r + 0.005
+	gm.bottom_radius = r + 0.005
+	gm.height = 0.02
+	gm.radial_segments = 24
+	glass.mesh = gm
+	var gmat := StandardMaterial3D.new()
+	gmat.albedo_color = Color(0.55, 0.8, 0.85, 0.22)
+	gmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	gmat.roughness = 0.05
+	gmat.metallic_specular = 1.0
+	gmat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	glass.material_override = gmat
+	glass.rotation = Vector3(PI * 0.5, 0, 0)
+	glass.position = Vector3(cx, wy, 0)
+	glass.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_door.add_child(glass)
+	# Collision: one box filling the doorway, switched on only while the door is shut.
+	_door_shape = CollisionShape3D.new()
+	var bs := BoxShape3D.new()
+	bs.size = Vector3(DOOR_W, DOOR_H, T)
+	_door_shape.shape = bs
+	_door_shape.position = Vector3(0, DOOR_H * 0.5, -(A + T * 0.5))
+	_door_shape.disabled = true
+	add_child(_door_shape)
+
+
+func _update_door(delta: float) -> void:
+	var want := 1.0 if (bell_state == BellState.DOCKED or bell_state == BellState.BOTTOM) else 0.0
+	if want != _door_target:
+		_door_target = want
+		Sfx.play_at("creak", self, global_position + Vector3(0, 1.2, -A), -6.0, 1.3)
+	var was := _door_open
+	_door_open = move_toward(_door_open, _door_target, delta / 0.9)
+	if was > 0.0 and _door_open <= 0.0:
+		Sfx.play_at("bell_clank", self, global_position + Vector3(0, 1.2, -A), -4.0, 1.5)
+	var e := _door_open * _door_open * (3.0 - 2.0 * _door_open)
+	_door.rotation.y = DOOR_SWING * e
+	_door_shape.disabled = _door_open > 0.2
+
+
+func door_closed() -> bool:
+	return _door_open <= 0.2
 
 
 func _pxf(deg: float, local: Vector3) -> Transform3D:
@@ -340,6 +454,7 @@ func _physics_process(delta: float) -> void:
 		Sfx.play_at("splash", self, global_position + Vector3(0, H, 0), 0.0)
 	if bell_state != BellState.DOCKED:
 		_drain_air(delta)
+	_update_door(delta)
 	_update_cable()
 	_update_gauge()
 	_update_beacon()
