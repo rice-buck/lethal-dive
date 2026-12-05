@@ -11,6 +11,8 @@ var sandbox := false
 var in_game := false
 var money := 0
 var quota := 0
+var base_quota := 0              # the quota for one diver; the real one scales with the crew
+var crew := 1                    # how many divers the quota was set for
 var sold_this_cycle := 0
 var dives_done := 0
 var quotas_met := 0
@@ -38,7 +40,9 @@ func new_game(is_sandbox: bool) -> void:
 	sandbox = is_sandbox
 	in_game = true
 	money = Balance.SANDBOX_START_MONEY if is_sandbox else Balance.START_MONEY
-	quota = Balance.START_QUOTA
+	base_quota = Balance.START_QUOTA
+	crew = Net.player_count()
+	quota = _scaled_quota()
 	sold_this_cycle = 0
 	dives_done = 0
 	quotas_met = 0
@@ -109,11 +113,51 @@ static func site_name(id: String) -> String:
 	return id
 
 
-func start_next_cycle() -> void:
+func start_next_cycle(crew_now: int = 1) -> void:
 	quotas_met += 1
-	quota = Balance.next_quota(quota, rng)
+	base_quota = Balance.next_quota(base_quota, rng)
+	crew = maxi(crew_now, 1)
+	quota = _scaled_quota()
 	sold_this_cycle = 0
 	dives_done = 0
+	stats_changed.emit()
+
+
+func _scaled_quota() -> int:
+	return int(roundf(Balance.crew_scale(float(base_quota), Balance.COOP_QUOTA_PER_EXTRA, crew) / 5.0) * 5.0)
+
+
+## Someone joined or left: the quota follows the crew size until the cycle's first dive or sale.
+func rescale_quota(crew_now: int) -> void:
+	crew_now = maxi(crew_now, 1)
+	if crew_now == crew:
+		return
+	crew = crew_now
+	if dives_done == 0 and sold_this_cycle == 0:
+		quota = _scaled_quota()
+	stats_changed.emit()
+
+
+## How many divers are aboard right now (scrap and monster counts use this).
+func crew_size() -> int:
+	return Net.player_count()
+
+
+const _NET_KEYS := ["sandbox", "money", "quota", "base_quota", "crew", "sold_this_cycle", "dives_done", "quotas_met",
+	"total_earned", "location_id", "reef_seed", "wreck_seed", "cave_seed", "next_site", "dive_active", "flare_stock"]
+
+
+func net_state() -> Dictionary:
+	var d := {}
+	for k in _NET_KEYS:
+		d[k] = get(k)
+	return d
+
+
+func net_apply(d: Dictionary) -> void:
+	for k in d:
+		if k in _NET_KEYS:
+			set(k, d[k])
 	stats_changed.emit()
 
 

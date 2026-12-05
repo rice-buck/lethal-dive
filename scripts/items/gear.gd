@@ -41,6 +41,14 @@ func hold_hint(_p: Node) -> String:
 	return "Left-click: put on the %s" % display_name
 
 
+func net_extra() -> Dictionary:
+	return {"charge": charge}
+
+
+func net_apply_extra(d: Dictionary) -> void:
+	charge = float(d.get("charge", charge))
+
+
 func get_inspect_text() -> String:
 	var t := super.get_inspect_text()
 	match kind:

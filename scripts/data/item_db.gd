@@ -103,19 +103,33 @@ static func create_item(id: String, rng: RandomNumberGenerator) -> Item:
 		push_warning("Unknown item id: %s" % id)
 		def = get_def("rubber_duck")
 		id = "rubber_duck"
-	var it: Item
-	match id:
-		"flare":
-			it = Flare.new()
-		"flippers", "tank_75", "tank_95", "headlamp", "headlamp_pro":
-			it = Gear.new()
-		"spear_gun":
-			it = SpearGun.new()
-		"spear_bundle":
-			it = SpearBundle.new()
-		"guide_reel":
-			it = GuideReel.new()
-		_:
-			it = Item.new()
+	var it := _new_for(id)
 	it.setup(id, def, rng)
 	return it
+
+
+## Co-op: rebuild exactly the item the host made (same seed = same value and look).
+static func create_item_seeded(id: String, seed_value: int) -> Item:
+	var def := get_def(id)
+	if def.is_empty():
+		def = get_def("rubber_duck")
+		id = "rubber_duck"
+	var it := _new_for(id)
+	it.vseed = seed_value
+	it.setup(id, def, RandomNumberGenerator.new())
+	return it
+
+
+static func _new_for(id: String) -> Item:
+	match id:
+		"flare":
+			return Flare.new()
+		"flippers", "tank_75", "tank_95", "headlamp", "headlamp_pro":
+			return Gear.new()
+		"spear_gun":
+			return SpearGun.new()
+		"spear_bundle":
+			return SpearBundle.new()
+		"guide_reel":
+			return GuideReel.new()
+	return Item.new()

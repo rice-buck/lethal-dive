@@ -8,6 +8,7 @@ var _vel := Vector3.ZERO
 var _t := 0.0
 var _stuck := false
 var _shooter: HauntedDiver
+var cosmetic := false    # co-op client copy: looks the same, hurts nobody (the host decides hits)
 
 
 func launch(w: World, shooter: HauntedDiver, from: Vector3, dir: Vector3) -> void:
@@ -50,6 +51,9 @@ func _physics_process(delta: float) -> void:
 		if col is Player:
 			var p := col as Player
 			Sfx.play_at("spear_hit_player", world, hit["position"], 4.0)
+			if cosmetic:
+				queue_free()
+				return
 			p.take_hit(Balance.DIVER_SPEAR_DAMAGE, "Speared by the drowned diver", from)
 			queue_free()
 			return

@@ -191,6 +191,19 @@ const EEL_CHASE_TIME := 8.0        # longest it keeps chasing before going home
 const EEL_BITE_DISTANCE := 0.95
 
 
+# ------------------------------------------------------------------ Phase 8: co-op
+# More divers = a higher quota and a bit more scrap and monsters, so 1 and 4 players both sweat.
+const COOP_QUOTA_PER_EXTRA := 0.45       # +45% quota per extra diver
+const COOP_SCRAP_PER_EXTRA := 0.3        # +30% scrap per extra diver
+const COOP_MONSTERS_AT := 3              # from this many divers: one more olm / haunted diver / shark
+const COOP_SPECTATE_DIST := 3.2          # dead divers watch a teammate from this far behind
+
+
+## Scale a count or amount for a crew of `crew` divers.
+static func crew_scale(base: float, per_extra: float, crew: int) -> float:
+	return base * (1.0 + per_extra * float(maxi(crew, 1) - 1))
+
+
 static func next_quota(current: int, rng: RandomNumberGenerator) -> int:
 	var grown := float(current) * QUOTA_GROWTH + QUOTA_FLAT_INCREASE
 	grown *= rng.randf_range(0.95, 1.1)

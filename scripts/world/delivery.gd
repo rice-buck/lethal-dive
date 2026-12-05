@@ -76,6 +76,20 @@ func short_status() -> String:
 	return "-"
 
 
+## Co-op: the drone as the host sees it.
+func net_state() -> Array:
+	return [int(state), _t, _cargo.duplicate(), queue.duplicate()]
+
+
+func net_apply(a: Array) -> void:
+	var s := int(a[0]) as S
+	if s != state:
+		_enter(s)
+	_t = float(a[1])
+	_cargo = (a[2] as Array).duplicate()
+	queue = (a[3] as Array).duplicate()
+
+
 func _pad() -> Vector3:
 	return world.boat.pad_position()
 
@@ -83,6 +97,8 @@ func _pad() -> Vector3:
 func _enter(s: S) -> void:
 	state = s
 	_t = 0.0
+	if world != null and world.coop != null and Net.is_host():
+		world.coop.drone_state(int(s), 0.0, [] if s != S.INBOUND else queue.duplicate(), queue if s != S.INBOUND else [])
 	var pad := _pad()
 	match s:
 		S.WAIT:
@@ -117,7 +133,7 @@ func _process(delta: float) -> void:
 	var pad := _pad()
 	match state:
 		S.WAIT:
-			if _t >= Balance.DRONE_LAUNCH_DELAY * fast:
+			if _t >= Balance.DRONE_LAUNCH_DELAY * fast and Net.is_host():
 				_enter(S.INBOUND)
 		S.INBOUND:
 			var k := clampf(_t / (Balance.DRONE_FLIGHT_TIME * fast), 0.0, 1.0)
@@ -125,14 +141,14 @@ func _process(delta: float) -> void:
 			var p := _from.lerp(_to, e) + Vector3(0, sin(_t * 2.0) * 0.3, 0)
 			_face(p - _drone.global_position, delta)
 			_drone.global_position = p
-			if k >= 1.0:
+			if k >= 1.0 and Net.is_host():
 				_enter(S.LANDING)
 		S.LANDING:
 			var k2 := clampf(_t / 2.2, 0.0, 1.0)
 			var y := lerpf(7.0, 2.4, k2 * k2 * (3.0 - 2.0 * k2))
 			_drone.global_position = pad + Vector3(sin(_t * 3.0) * 0.05, y, 0)
 			_drone.rotation.x = lerpf(_drone.rotation.x, 0.0, clampf(delta * 3.0, 0.0, 1.0))
-			if _t >= 2.6:
+			if _t >= 2.6 and Net.is_host():
 				_drop_crate()
 				_enter(S.OUTBOUND)
 		S.OUTBOUND:
@@ -140,7 +156,7 @@ func _process(delta: float) -> void:
 			var p3 := _from.lerp(_to, k3 * k3)
 			_face(p3 - _drone.global_position, delta)
 			_drone.global_position = p3
-			if k3 >= 1.0:
+			if k3 >= 1.0 and Net.is_host():
 				if queue.is_empty():
 					_enter(S.IDLE)
 				else:
@@ -161,7 +177,9 @@ func _drop_crate() -> void:
 	world.boat.add_child(crate)
 	crate.setup(world, _cargo.duplicate())
 	crate.global_position = _drone.global_position - Vector3(0, 0.9, 0)
-	crate.drop_to(_pad() + Vector3(0, 0.3, 0))
+	crate.target = _pad() + Vector3(0, 0.3, 0)
+	world.coop.crate_new(crate)
+	crate.drop_to(crate.target)
 	_cargo.clear()
 	Sfx.play_at("drop", world, crate.global_position, 0.0, 0.7)
 

@@ -17,6 +17,11 @@ var uid := 0
 var state: State = State.WORLD
 var size := Vector3(0.3, 0.3, 0.3)
 var container: Node = null      # bell / boat cargo that currently stows this item
+var vseed := 0                  # the seed its value + look were rolled from (co-op: clients rebuild it from this)
+var net_dirty := false          # host: placement/state changed, tell the clients
+var net_target := Transform3D() # client: where the host says this loose item is
+var net_has_target := false
+var _net_seen := false
 
 var _shape: CollisionShape3D
 var _visual: Node3D
@@ -32,6 +37,12 @@ static var _mats: Dictionary = {}
 
 
 func setup(id: String, def: Dictionary, rng: RandomNumberGenerator) -> void:
+	# Every item rolls from its own seed, so a co-op client can build the identical item.
+	if vseed == 0:
+		vseed = rng.randi() | 1
+	var own := RandomNumberGenerator.new()
+	own.seed = vseed
+	rng = own
 	item_id = id
 	display_name = str(def["name"])
 	value = rng.randi_range(int(def["min"]), int(def["max"]))
@@ -151,6 +162,19 @@ func _make_tag(color: Color) -> Label3D:
 func _physics_process(_delta: float) -> void:
 	if state != State.WORLD:
 		return
+	if Net.is_client():
+		# Clients never simulate loose items: the host sends where they are.
+		if not freeze:
+			freeze = true
+		if net_has_target:
+			var xf := global_transform
+			if xf.origin.distance_to(net_target.origin) > 3.0:
+				global_transform = net_target
+			else:
+				global_transform = xf.interpolate_with(net_target, clampf(_delta * 15.0, 0.0, 1.0))
+			if xf.origin.distance_to(net_target.origin) < 0.002:
+				net_has_target = false
+		return
 	if global_position.y < Balance.WATER_Y:
 		# Underwater: slow sinking, heavy things sink faster.
 		gravity_scale = clampf(0.12 + weight / 150.0, 0.12, 0.8)
@@ -194,6 +218,7 @@ func detach() -> void:
 
 func on_picked_up(holder: Node3D) -> void:
 	detach()
+	net_dirty = true
 	state = State.HELD
 	freeze = true
 	_shape.set_deferred("disabled", true)
@@ -226,22 +251,46 @@ func hide_from_hand() -> void:
 
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_PREDELETE and is_instance_valid(_visual) and _visual.get_parent() != self:
-		_visual.queue_free()
+	if what == NOTIFICATION_PREDELETE:
+		if is_instance_valid(_visual) and _visual.get_parent() != self:
+			_visual.queue_free()
+		if Net.is_host() and Net.is_online():
+			Coop.item_gone(uid)
+	elif what == NOTIFICATION_ENTER_TREE and not _net_seen:
+		_net_seen = true
+		if Net.is_host() and Net.is_online():
+			Coop.item_new(self)
+
+
+## Host: something about this item changed that clients should see.
+func net_touch() -> void:
+	net_dirty = true
+
+
+## Item-specific state for co-op (flare lit, battery, spears...). Override in subclasses.
+func net_extra() -> Dictionary:
+	return {}
+
+
+func net_apply_extra(_d: Dictionary) -> void:
+	pass
 
 
 func on_dropped(world_parent: Node3D, xform: Transform3D, vel: Vector3) -> void:
 	hide_from_hand()
+	net_dirty = true
 	state = State.WORLD
 	_move_to(world_parent)
 	global_transform = xform
 	_shape.set_deferred("disabled", false)
-	freeze = false
-	linear_velocity = vel
+	freeze = Net.is_client()
+	if not freeze:
+		linear_velocity = vel
 
 
 func stow_into(new_container: Node, parent: Node3D, local_pos: Vector3) -> void:
 	hide_from_hand()
+	net_dirty = true
 	container = new_container
 	state = State.STOWED
 	freeze = true

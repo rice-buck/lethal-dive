@@ -54,16 +54,17 @@ func use_item(player: Node) -> void:
 	if not loaded:
 		Sfx.play("lever", p, -12.0, 2.6)
 		if spare <= 0:
-			GameState.toast("Out of spears.", 1.5)
+			p._tell("Out of spears.", 1.5)
 		return
 	loaded = false
+	net_touch()
 	_reload_t = Balance.SPEAR_RELOAD
-	var cam := p.camera.global_transform
+	var cam := p.aim_xform()
 	var fwd := -cam.basis.z
 	var from := cam.origin + fwd * 0.7 + cam.basis.y * -0.08 + cam.basis.x * 0.08
 	var sp := Spear.new()
 	p.world.location.add_child(sp)
-	sp.launch(p.world, self, from, fwd)
+	sp.launch(p.world, self, from, fwd, p)
 	Sfx.play("spear_fire", p, -2.0, randf_range(0.95, 1.05))
 	p.add_trauma(0.18)
 	if p.head_under:
@@ -75,17 +76,19 @@ func add_spears(n: int) -> int:
 	var room := Balance.SPEAR_MAX_SPARE - spare
 	var added := mini(room, n)
 	spare += added
+	net_touch()
 	_refresh_model()
 	return added
 
 
 func _process(delta: float) -> void:
 	super._process(delta)
-	if not loaded and spare > 0:
+	if not loaded and spare > 0 and Net.is_host():
 		_reload_t -= delta
 		if _reload_t <= 0.0:
 			loaded = true
 			spare -= 1
+			net_touch()
 			_refresh_model()
 			Sfx.play_at("spear_reload", self, global_position, -6.0)
 
@@ -95,6 +98,20 @@ func _refresh_model() -> void:
 		_loaded_mesh.visible = loaded
 	for i in _quiver.size():
 		(_quiver[i] as MeshInstance3D).visible = i < spare
+
+
+func net_extra() -> Dictionary:
+	return {"loaded": loaded, "spare": spare}
+
+
+func net_apply_extra(d: Dictionary) -> void:
+	if d.has("loaded"):
+		var was := loaded
+		loaded = bool(d["loaded"])
+		spare = int(d["spare"])
+		if loaded and not was:
+			Sfx.play_at("spear_reload", self, global_position, -6.0)
+		_refresh_model()
 
 
 func get_inspect_text() -> String:

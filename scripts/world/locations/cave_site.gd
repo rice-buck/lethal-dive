@@ -165,6 +165,44 @@ func breathe_pocket(i: int, want: float) -> float:
 
 # ------------------------------------------------------------------ dive loop
 
+## Client: the same resets as start_dive(), without spawning anything (the host does that).
+func client_start_dive() -> void:
+	_dive_t = 0.0
+	for a in air_pockets:
+		a["reserve"] = Balance.AIR_POCKET_RESERVE
+		a["stale_told"] = false
+	for c in rubble_root.get_children():
+		c.queue_free()
+	for p in cave.passages:
+		p["collapsed"] = false
+	cave.clear_plugs()
+	for c in guide_lines.get_children():
+		c.queue_free()
+	olms.clear()
+	anglers.clear()
+	traps.clear()
+	mines.clear()
+
+
+## Client: something the host's cave did.
+func net_event(ev: String, a: Array) -> void:
+	if ev != "collapse":
+		return
+	var pi := int(a[0])
+	var spot: Dictionary = a[3]
+	var ps: Dictionary = cave.passages[pi]
+	ps["collapsed"] = true
+	var at: Vector3 = spot["center"]
+	var r: Rubble = Rubble.new()
+	rubble_root.add_child(r)
+	r.build(self, cave, pi, spot, int(a[4]))
+	var p := world.player
+	if at.distance_to(p.global_position) < 18.0:
+		var ahead := bool(a[2])
+		p.add_trauma(0.9 if ahead else 0.6)
+		GameState.toast("Rocks come down in front of you!" if ahead else "A passage just collapsed nearby.", 3.5)
+
+
 func start_dive() -> void:
 	_dive_t = 0.0
 	_collapses = 0
@@ -249,10 +287,11 @@ func end_dive() -> void:
 func _spawn_monsters() -> void:
 	# Olms, each with its own sector of the cave around the hole.
 	var ang := _layout.randf() * TAU
-	for i in Balance.OLM_COUNT:
+	var n_olms := Balance.OLM_COUNT + (1 if GameState.crew_size() >= Balance.COOP_MONSTERS_AT else 0)
+	for i in n_olms:
 		var o := Olm.new()
 		creatures_root.add_child(o)
-		var a := ang + TAU * float(i) / float(Balance.OLM_COUNT)
+		var a := ang + TAU * float(i) / float(n_olms)
 		var dir := Vector2(cos(a), sin(a))
 		o.setup(world, self, cave, dir, i)
 		olms.append(o)
@@ -274,11 +313,26 @@ func _process(delta: float) -> void:
 	if world == null or world.player == null:
 		return
 	var p := world.player
+	# Collapses (host): anyone down in the cave can bring a passage down.
+	if Net.is_host():
+		var anyone := false
+		for pl in (world.coop.all_players() if world.coop != null else [p]):
+			var q := pl as Player
+			if not q.dead and (q.head_under or q.in_air_pocket):
+				anyone = true
+		if anyone:
+			_dive_t += delta
+			_collapse_cd = maxf(_collapse_cd - delta, 0.0)
+			_region_t -= delta
+			if _region_t <= 0.0:
+				_region_t = 0.2
+				for pl2 in (world.coop.all_players() if world.coop != null else [p]):
+					var q2 := pl2 as Player
+					if not q2.dead and (q2.head_under or q2.in_air_pocket):
+						_update_region(q2)
 	if not p.head_under and not p.in_air_pocket:
 		return
-	_dive_t += delta
-	_collapse_cd = maxf(_collapse_cd - delta, 0.0)
-	# Ambience: drips, distant rumbles.
+	# Ambience: drips, distant rumbles (around you, on your own machine).
 	_drip_t -= delta
 	if _drip_t <= 0.0:
 		_drip_t = _layout.randf_range(1.5, 5.0)
@@ -288,28 +342,36 @@ func _process(delta: float) -> void:
 	if _rumble_t <= 0.0:
 		_rumble_t = _layout.randf_range(25.0, 60.0)
 		Sfx.play_at("cave_rumble", self, p.global_position + Vector3(_layout.randf_range(-40, 40), -10, _layout.randf_range(-40, 40)), -2.0, _layout.randf_range(0.7, 1.0), 90.0)
-	_region_t -= delta
-	if _region_t <= 0.0:
-		_region_t = 0.2
-		_update_region(p)
 
 
 # ------------------------------------------------------------------ collapses
 
 ## Track which chamber/passage you're in; passages can come down behind you as you leave them, or
 ## ahead of you as you approach. Only ever a passage whose loss leaves every chamber reachable.
+var _regions: Dictionary = {}     # peer -> [this region, previous region]
+
+
 func _update_region(p: Player) -> void:
 	var pos := p.global_position + Vector3(0, 0.8, 0)
 	var ch := cave.chamber_at(pos)
 	var pa: Array = cave.passage_at(pos) if ch == -1 else [-1, 0.0]
-	_prev_region = _region
-	_region = [ch, pa[0]]
+	var reg: Array = _regions.get(p.peer_id, [[-1, -1], [-1, -1]])
+	reg[1] = reg[0]
+	reg[0] = [ch, pa[0]]
+	_regions[p.peer_id] = reg
+	_prev_region = reg[1]
+	_region = reg[0]
 	if not _pending_collapse.is_empty():
 		var pc: Dictionary = _pending_collapse
 		var spot0: Dictionary = pc["spot"]
 		var at: Vector3 = spot0["center"]
-		# Never on top of you: wait until you're clear of where the plug will be.
-		if at.distance_to(pos) > float(spot0["r"]) + 2.5:
+		# Never on top of anyone: wait until every diver is clear of where the plug will be.
+		var clear := true
+		for pl in (world.coop.all_players() if world.coop != null else [p]):
+			var q := pl as Player
+			if not q.dead and at.distance_to(q.global_position + Vector3(0, 0.8, 0)) <= float(spot0["r"]) + 2.5:
+				clear = false
+		if clear:
 			_collapse(pc["passage"], pc["t"], pc["ahead"], spot0)
 			_pending_collapse = {}
 		return
@@ -364,9 +426,12 @@ func _collapse(pi: int, t: float, ahead: bool, spot: Dictionary = {}) -> bool:
 	ps["collapsed"] = true
 	_collapses += 1
 	var at: Vector3 = spot["center"]
+	var sd := _layout.randi()
+	if world.coop != null:
+		world.coop.location_event("collapse", [pi, t, ahead, spot, sd])
 	var r: Rubble = Rubble.new()
 	rubble_root.add_child(r)
-	r.build(self, cave, pi, spot, _layout.randi())
+	r.build(self, cave, pi, spot, sd)
 	world.noise_event(at, 40.0)
 	var p := world.player
 	var near := at.distance_to(p.global_position) < 18.0
@@ -405,6 +470,7 @@ func reroll_scrap() -> void:
 	clear_items()
 	rng.seed = GameState.rng.randi()
 	var count := rng.randi_range(Balance.CAVE_SCRAP_MIN, Balance.CAVE_SCRAP_MAX)
+	count = roundi(Balance.crew_scale(float(count), Balance.COOP_SCRAP_PER_EXTRA, GameState.crew_size()))
 	var weights: Array = []
 	var total := 0.0
 	for i in cave.chambers.size():

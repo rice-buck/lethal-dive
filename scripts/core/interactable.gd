@@ -8,6 +8,11 @@ var prompt_text := "E: Interact"
 var prompt_func: Callable = Callable()   # optional: func(player) -> String for dynamic prompts
 var action: Callable = Callable()        # func(player)
 var inspect_name := ""
+## Co-op: the name every machine knows this by (set by whoever builds it; otherwise derived from
+## its owner and position, which works for anything that doesn't move).
+var key := ""
+## Runs on the machine of whoever pressed E (opens a screen) instead of on the host.
+var local_only := false
 
 
 static func make(parent: Node3D, size: Vector3, pos: Vector3, prompt: String, on_interact: Callable,
@@ -27,8 +32,16 @@ static func make(parent: Node3D, size: Vector3, pos: Vector3, prompt: String, on
 	cs.shape = shape
 	ia.add_child(cs)
 	ia.position = pos
+	ia.add_to_group("interactables")
 	parent.add_child(ia)
 	return ia
+
+
+func net_key() -> String:
+	if key != "":
+		return key
+	var p := global_position
+	return "%s@%d,%d,%d" % [inspect_name, roundi(p.x * 10.0), roundi(p.y * 10.0), roundi(p.z * 10.0)]
 
 
 func get_prompt(player: Node) -> String:

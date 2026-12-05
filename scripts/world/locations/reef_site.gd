@@ -1159,6 +1159,10 @@ func get_threat(p: Player) -> float:
 	return t
 
 
+func static_creatures() -> Array:
+	return _eels
+
+
 func start_dive() -> void:
 	_shark_timer = Balance.SHARK_SPAWN_DELAY_FIRST if GameState.dives_done == 0 else Balance.SHARK_SPAWN_DELAY
 	_sharks_spawned = 0
@@ -1224,6 +1228,7 @@ func reroll_scrap() -> void:
 	clear_items()
 	rng.seed = GameState.rng.randi()
 	var count := rng.randi_range(Balance.REEF_SCRAP_MIN, Balance.REEF_SCRAP_MAX)
+	count = roundi(Balance.crew_scale(float(count), Balance.COOP_SCRAP_PER_EXTRA, GameState.crew_size()))
 	for i in count:
 		var roll := rng.randf()
 		var pool := "reef"

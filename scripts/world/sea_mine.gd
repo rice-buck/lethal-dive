@@ -23,9 +23,11 @@ var _t := 0.0
 var _phase := 0.0
 var _clink_t := 3.0
 var _rng := RandomNumberGenerator.new()
+var _spawn_args: Array = []
 
 
 func setup(w: World, s: Node3D, anchor_pos: Vector3, float_y: float, sd: int) -> void:
+	_spawn_args = [anchor_pos, float_y, sd]
 	world = w
 	site = s
 	anchor = anchor_pos
@@ -119,15 +121,23 @@ func _physics_process(delta: float) -> void:
 	_pivot.rotation = Vector3(sin(_t * 0.37 + _phase) * 0.045, 0.0, cos(_t * 0.29 + _phase * 1.3) * 0.045)
 	_ball.rotation.y += delta * 0.05
 	var p := world.player
-	if p == null or p.dead or not Dev.monsters:
+	if p == null or not Dev.monsters:
 		return
 	var bp := ball_pos()
-	# Touched? (your body is a capsule; test its axis against the ball)
-	var feet := p.global_position + Vector3(0, 0.35, 0)
-	var head := p.global_position + Vector3(0, 1.45, 0)
-	var cl := Geometry3D.get_closest_point_to_segment(bp, feet, head)
-	if cl.distance_to(bp) < TOUCH_R + 0.35:
-		detonate()
+	# Touched? (a diver's body is a capsule; test its axis against the ball). The host checks
+	# every diver; the mine then goes off on every machine.
+	if Net.is_host():
+		for pl in (world.coop.all_players() if world.coop != null else [p]):
+			var q := pl as Player
+			if q.dead:
+				continue
+			var feet := q.global_position + Vector3(0, 0.35, 0)
+			var head := q.global_position + Vector3(0, 1.45, 0)
+			var cl := Geometry3D.get_closest_point_to_segment(bp, feet, head)
+			if cl.distance_to(bp) < TOUCH_R + 0.35:
+				detonate()
+				return
+	if p.dead:
 		return
 	# The chain clinks now and then when you're near.
 	var d := bp.distance_to(p.global_position)
@@ -142,6 +152,8 @@ func detonate() -> void:
 	if exploded:
 		return
 	exploded = true
+	if world.coop != null:
+		world.coop.creature_event(self, "boom", [])
 	var bp := ball_pos()
 	Sfx.play_at("mine_blast", world, bp, 12.0, _rng.randf_range(0.9, 1.05), 160.0)
 	if world.has_method("noise_event"):
@@ -157,7 +169,11 @@ func detonate() -> void:
 			p.take_hit(9999.0, "Blown apart by a sea mine", bp)
 		elif d < HURT_R:
 			p.take_hit(lerpf(70.0, 15.0, (d - KILL_R) / (HURT_R - KILL_R)), "Caught by a sea mine's blast", bp)
-	# Monsters caught in it get hurt / scared off, and nearby mines go up too.
+	# Monsters caught in it get hurt / scared off, and nearby mines go up too (the host decides;
+	# the other machines just see it happen). Each machine hurts only its own diver, above.
+	if not Net.is_host():
+		remove_from_group("monsters")
+		return
 	for m in get_tree().get_nodes_in_group("monsters"):
 		if m == self or not (m is Node3D):
 			continue
@@ -265,3 +281,20 @@ func threat_to(_p: Player) -> float:
 
 func get_inspect_text() -> String:
 	return "Sea mine (%s)  float %.1f m off the bottom" % ["gone" if exploded else "live", center.y - anchor.y]
+
+
+# ------------------------------------------------------------------ co-op
+
+func net_spawn_args() -> Array:
+	return _spawn_args
+
+
+func net_build(w: World, s: Location, a: Array) -> void:
+	setup(w, s, a[0], float(a[1]), int(a[2]))
+	if "mines" in s:
+		(s.get("mines") as Array).append(self)
+
+
+func net_event(ev: String, _args: Array) -> void:
+	if ev == "boom":
+		detonate()

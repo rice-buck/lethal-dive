@@ -92,14 +92,38 @@ Main ──> Menus (main / pause / controls / game over)
 - Physics layers: 1 world, 2 player, 3 items, 4 interact, 5 creatures (`scripts/core/layers.gd`).
 - The boat always sits at the origin; locations are built around it.
 
-## Co-op readiness (solo now, multiplayer later)
-- `GameState` is the single source of truth → becomes host-authoritative, synced to clients.
-- `Player` has `peer_id` / `is_local`; only the local player reads input. Vitals and inventory live on the
-  player node, so remote players can be driven by synced state.
-- Every item has a stable `uid` for network identity; state changes go through `Item` methods
-  (`on_picked_up`, `on_dropped`, `stow_into`, `detach`) — these become host RPCs.
-- Interactions call `Interactable.interact(player)` — becomes "client asks host to interact".
-- World code finds players through the `players` group rather than assuming one player
-  (the bell's "who's aboard" check and death rules are the places to extend for multiple players).
-- `UnderwaterFX` is per-camera, so each client renders its own depth.
-- Death rule in co-op: like Lethal Company, loot is lost only if the whole crew dies.
+## Co-op (Phase 8)
+- **`Net` (autoload, `scripts/autoload/net.gd`)**: the connection. ENet for IP play, `SteamPeer`
+  (`scripts/net/steam_peer.gd`, a `MultiplayerPeerExtension` over Steam Networking Messages) for Steam,
+  created by `SteamLink` (`scripts/net/steam_link.gd`) only when the GodotSteam add-on is present.
+  All game messages go through `/root/Net` with a kind string: `send` (reliable to all), `send_to`,
+  `to_host` (a request; runs locally on the host), `send_u` (unreliable snapshots). Receivers register
+  with `Net.on(kind, callable(sender, args))`. Clients may only originate `hello/ps/req/died/noise/air`.
+  Handshake: client `hello(PROTOCOL, name, platform)` → host accepts (`welcome` = full game state) or
+  kicks with a reason (version mismatch, full, mid-dive). Bump `Net.PROTOCOL` whenever messages change.
+- **`Coop` (one per World, `scripts/world/coop.gd`)**: keeps the copies in step.
+  - Players: each machine moves its own diver and sends `ps` 20×/s; others are puppets (`Player` with
+    `is_local = false`: no collision, interpolated, third-person body from `DiverRig.make_third_person`).
+  - Items: made on the host only (`Item` notifies `Coop.item_new` on entering the tree); clients rebuild
+    them with `ItemDB.create_item_seeded` from the item's `vseed`, so value and looks match. Placement
+    (`held`/`bell` slot/`cargo` slot/`loose`/`loc` + transform) and item extras (`net_extra`) are sent
+    when `net_dirty`; moving loose items stream positions (`imove`). Inventories are host-authoritative
+    (`inv` messages); your own selected slot is yours.
+  - Requests (`req`): pick, drop, sel, use (with your aim), ia (interactable by `net_key()`), buy, route,
+    sell, helm_force, take_flare, loaded.
+  - Creatures/hazards: built by the host's location; `World` hooks `creatures_root` and `Coop` sends
+    `cspawn(cid, class, net_spawn_args())`; clients call `Location.net_build_creature`. 20×/s snapshot
+    `ws` = bell state + every creature's `net_state()`; one-off `cev` events (bites, mines, stalactites).
+    Reef morays are built with the reef on every machine and get fixed ids by build order.
+  - Monsters pick a target with `CreatureNet.pick_target` (nearest valid diver, sticky); damage to a
+    remote diver goes to its owner (`Player.take_hit` → `Coop.send_hit`). Blasts (mines) and falling
+    stalactites are checked by each machine against its own diver.
+  - Bell: host simulates; clients follow `net_state` smoothly; clients breathing bell air report it.
+    At surfacing each diver's own machine says whether it's inside (`Player.in_bell`).
+  - Dive sites: seeds are shared, each machine builds the site itself; the host waits for `loaded`
+    before the bell can go down. ENet timeouts are relaxed to 3 minutes for slow builds.
+- **`Voice` (autoload)**: mic → 16 kHz → IMA ADPCM → `Net.send_voice` (unreliable channel 2) →
+  per-speaker `AudioStreamGenerator` on their head. Buses: the real master is renamed `Out`; game audio
+  runs through a bus named `Master` (where the underwater low-pass lives); voices use `Voice` → `Out`.
+- **`SpectatorCam`**: dead mid-dive, it drives your own camera behind a living diver.
+- Offline single player is just "host with no clients": the same code paths run.

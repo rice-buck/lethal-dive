@@ -73,6 +73,8 @@ func setup(w: World, s: CaveSite, at: Vector3, l: float) -> void:
 func trigger() -> void:
 	if state != S.HANGING:
 		return
+	if world.coop != null:
+		world.coop.creature_event(self, "trigger", [])
 	state = S.SHAKING
 	_t = 0.0
 	Sfx.play_at("rock_crack", site, top, 6.0, _rng.randf_range(0.9, 1.1), 40.0)
@@ -99,8 +101,17 @@ func _process(delta: float) -> void:
 					_grit.restart()
 					_grit.emitting = true
 					Sfx.play_at("pebbles", site, top, -10.0, _rng.randf_range(0.9, 1.2), 15.0)
-			if hd < Balance.STALACTITE_TRIGGER_R and pp.y < top.y - 0.5 and pp.y > _floor_y - 1.0:
-				trigger()
+			# Anyone swimming under it brings it down (the host decides for everyone).
+			if Net.is_host():
+				for pl in (world.coop.all_players() if world.coop != null else [p]):
+					var q := pl as Player
+					if q.dead:
+						continue
+					var qp := q.global_position + Vector3(0, 0.9, 0)
+					var qd := Vector2(qp.x - top.x, qp.z - top.z).length()
+					if qd < Balance.STALACTITE_TRIGGER_R and qp.y < top.y - 0.5 and qp.y > _floor_y - 1.0:
+						trigger()
+						break
 		S.SHAKING:
 			_t += delta
 			var a := 0.06 * minf(_t * 3.0, 1.0)
@@ -174,3 +185,21 @@ func _shatter() -> void:
 
 func is_hanging() -> bool:
 	return state == S.HANGING
+
+
+# ------------------------------------------------------------------ co-op
+# The host decides when it drops; then every machine lets it fall and checks its own diver.
+
+func net_spawn_args() -> Array:
+	return [top, length]
+
+
+func net_build(w: World, s: Location, a: Array) -> void:
+	setup(w, s as CaveSite, a[0], float(a[1]))
+	if s is CaveSite:
+		(s as CaveSite).traps.append(self)
+
+
+func net_event(ev: String, _args: Array) -> void:
+	if ev == "trigger":
+		trigger()

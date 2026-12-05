@@ -217,11 +217,17 @@ func _confirm(answer: String) -> void:
 		Sfx.play("warn", self, -10.0)
 		_print("INSUFFICIENT FUNDS. NEED $%d, HAVE $%d.\n" % [cost, GameState.money])
 		return
-	GameState.money -= cost
-	GameState.stats_changed.emit()
 	var ids: Array = []
 	for i in qty:
 		ids.append_array(row[3])
+	if Net.is_client():
+		# The host keeps the wallet: it charges the crew's money and calls the drone.
+		world.coop.request("buy", [ids, cost])
+		Sfx.play("sell", self, -8.0, 0.8)
+		_print("ORDER SENT TO THE SHIP'S ACCOUNT ($%d).\nYour crate lands on the pad on deck.\n" % cost)
+		return
+	GameState.money -= cost
+	GameState.stats_changed.emit()
 	world.delivery.order(ids)
 	Sfx.play("sell", self, -8.0, 0.8)
 	_print("ORDER CONFIRMED. $%d CHARGED, WALLET $%d.\nDRONE %s. Your crate lands on the pad on deck.\n" % [cost, GameState.money, world.delivery.status_text()])
@@ -254,8 +260,11 @@ func _route(rest: String) -> void:
 				Sfx.play("warn", self, -14.0)
 				_print("%s IS NOT CHARTED YET.\n" % r[1])
 				return
-			GameState.next_site = str(r[0])
-			GameState.stats_changed.emit()
+			if Net.is_client():
+				world.coop.request("route", [str(r[0])])
+			else:
+				GameState.next_site = str(r[0])
+				GameState.stats_changed.emit()
 			Sfx.play("sell", self, -10.0, 1.2)
 			if world.location.location_id == r[0]:
 				_print("COURSE SET: %s. You're already here.\n" % r[1])

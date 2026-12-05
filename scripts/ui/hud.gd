@@ -252,6 +252,7 @@ func _process(delta: float) -> void:
 		return
 	_t += delta
 	var p := world.player
+	_update_roster(delta)
 
 	# Stamina line.
 	var st := clampf(p.stamina, 0.0, 1.0)
@@ -356,9 +357,63 @@ func flash_scan(count: int, total: int) -> void:
 
 func show_death(cause: String, lost: int) -> void:
 	_death_cause.text = cause
-	_death_lost.text = "Lost: everything you were carrying and this dive's bell loot  ($%d)" % lost if lost > 0 \
-		else "Lost: everything you were carrying."
+	if Net.is_online():
+		_death_lost.text = ("You dropped $%d of scrap where you died. A crewmate can still bring it back." % lost) if lost > 0 \
+			else "If the crew makes it back to the bell, you wake up on deck."
+	else:
+		_death_lost.text = "Lost: everything you were carrying and this dive's bell loot  ($%d)" % lost if lost > 0 \
+			else "Lost: everything you were carrying."
 	_death.visible = true
+
+
+## Dead and watching a crewmate: "SPECTATING <name>" along the bottom of the screen.
+var _spectate: Label
+var _roster: Label
+var _roster_t := 0.0
+
+
+func set_spectating(who: String) -> void:
+	if _spectate == null:
+		_spectate = _label(self, "", 22, Color(0.85, 0.92, 0.95))
+		_spectate.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_rect(_spectate, 0.5, 1.0, -400, -110, 800, 60)
+	_spectate.visible = who != ""
+	_spectate.text = "SPECTATING  %s\nLeft click: next diver   •   You wake up on deck when the bell comes home" % who.to_upper()
+
+
+func _rect(c: Control, ax: float, ay: float, x: float, y: float, w: float, h: float) -> void:
+	c.anchor_left = ax
+	c.anchor_right = ax
+	c.anchor_top = ay
+	c.anchor_bottom = ay
+	c.offset_left = x
+	c.offset_top = y
+	c.offset_right = x + w
+	c.offset_bottom = y + h
+
+
+## Co-op: who's aboard, top right.
+func _update_roster(delta: float) -> void:
+	_roster_t -= delta
+	if _roster_t > 0.0:
+		return
+	_roster_t = 0.5
+	if not Net.is_online():
+		if _roster != null:
+			_roster.visible = false
+		return
+	if _roster == null:
+		_roster = _label(self, "", 15, Color(0.8, 0.9, 0.95, 0.85))
+		_roster.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		_rect(_roster, 1.0, 0.0, -320, 14, 300, 120)
+	var lines: Array = []
+	for p in world.coop.all_players():
+		var pl := p as Player
+		var nm := Net.my_name if pl.is_local else Net.peer_name(pl.peer_id)
+		var talk := Voice.talking if pl.is_local else Voice.is_speaking(pl.peer_id)
+		lines.append(("✝ " if pl.dead else "") + nm + ("  (you)" if pl.is_local else "") + ("  [host]" if pl.peer_id == 1 else "") + ("  ((talking))" if talk else ""))
+	_roster.text = "\n".join(PackedStringArray(lines))
+	_roster.visible = true
 
 
 func hide_death() -> void:
@@ -524,10 +579,22 @@ func _merchant_sell(all: bool) -> void:
 		if all or cb.button_pressed:
 			to_sell.append(row[1])
 	var was_met := GameState.is_quota_met()
+	if Net.is_client():
+		var uids: Array = []
+		for it in to_sell:
+			uids.append((it as Item).uid)
+		if not uids.is_empty():
+			world.coop.request("sell", [uids])
+			Sfx.play("sell", self, -4.0)
+		close_modal()
+		return
 	var total := world.sell_items(to_sell)
 	if total > 0:
 		toast("Sold %d item(s) for $%d." % [to_sell.size(), total], 3.0)
 		Sfx.play("sell", self, -4.0)
 	if GameState.is_quota_met() and not was_met:
-		banner("QUOTA MET", "Take the helm when you're ready to head back out.", 4.0)
+		if world.coop != null:
+			world.coop.announce_banner("QUOTA MET", "Take the helm when you're ready to head back out.", 4.0)
+		else:
+			banner("QUOTA MET", "Take the helm when you're ready to head back out.", 4.0)
 	_refresh_merchant()

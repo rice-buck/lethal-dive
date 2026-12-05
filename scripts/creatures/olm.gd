@@ -55,6 +55,9 @@ var _on_graph := false            # steering along a checked graph leg (no squee
 var _stuck_t := 0.0
 var _stuck_ref := Vector3.ZERO
 var _blocked_t := 0.0             # pressing at a mouth it can't fit through
+# co-op
+var _net_pos := Vector3.ZERO
+var _net_has := false
 
 
 func setup(w: World, s: CaveSite, c: Cave, half: Vector2, idx: int) -> void:
@@ -229,10 +232,14 @@ static func _profile_h(t: float) -> float:
 func _physics_process(delta: float) -> void:
 	if world == null or world.player == null:
 		return
+	if Net.is_client():
+		_net_puppet(delta)
+		return
 	_state_t += delta
 	_grace = maxf(_grace - delta, 0.0)
-	var p := world.player
-	_listen(p)
+	# Whoever is nearest to what it heard (or to it) is the diver it's dealing with.
+	var p := _nearest_player(_heard_pos if state in [S.HUNT, S.LUNGE, S.RECOVER] else global_position)
+	_listen_all()
 	var now := Time.get_ticks_msec() * 0.001
 	match state:
 		S.ROAM:
@@ -269,6 +276,8 @@ func _physics_process(delta: float) -> void:
 					_target = p.global_position + Vector3(0, 0.9, 0)
 					_enter(S.LUNGE)
 					Sfx.play_at("olm_roar", world, global_position, 6.0, _rng.randf_range(0.9, 1.05), 45.0)
+					if world.coop != null:
+						world.coop.creature_event(self, "roar", [6.0, 1.0])
 				elif _direct_ok(_heard_pos):
 					_steer(_heard_pos, Balance.OLM_HUNT_SPEED, delta)
 				else:
@@ -284,6 +293,8 @@ func _physics_process(delta: float) -> void:
 				_bite_done = true
 				p.take_hit(Balance.OLM_BITE_DAMAGE, "Swallowed by the olm", global_position)
 				Sfx.play_at("chomp", world, pp, 6.0, 0.7)
+				if world.coop != null:
+					world.coop.creature_event(self, "chomp", [pp])
 			if _state_t > 0.7 or global_position.distance_to(_target) < 0.6:
 				_enter(S.RECOVER)
 		S.RECOVER:
@@ -322,6 +333,38 @@ func _physics_process(delta: float) -> void:
 	if state != S.LISTEN and state != S.SEARCH:
 		_head_sweep = move_toward(_head_sweep, 0.0, delta)
 	_update_body(delta)
+
+
+func _nearest_player(to: Vector3) -> Player:
+	var best: Player = world.player
+	var bd := INF
+	for pl in (world.coop.all_players() if world.coop != null else [world.player]):
+		var q := pl as Player
+		if q.dead:
+			continue
+		var d := q.global_position.distance_to(to)
+		if d < bd:
+			bd = d
+			best = q
+	return best
+
+
+## Every diver's swimming counts; it goes for whatever it hears best (see _listen).
+func _listen_all() -> void:
+	var players: Array = world.coop.all_players() if world.coop != null else [world.player]
+	var loudest: Player = null
+	var lv := 0.0
+	for pl in players:
+		var q := pl as Player
+		if q.dead or not q.head_under:
+			continue
+		var r := q.noise_radius()
+		var d := global_position.distance_to(q.global_position + Vector3(0, 0.9, 0))
+		var v := (r - d) / maxf(r, 0.001) if r > 0.0 else -d
+		if loudest == null or v > lv:
+			loudest = q
+			lv = v
+	_listen(loudest if loudest != null else world.player)
 
 
 ## What can it hear? Your swimming (continuously) and every sound event (breath, spear, rocks).
@@ -379,6 +422,8 @@ func _listen(p: Player) -> void:
 func _hunt() -> void:
 	if state != S.HUNT:
 		Sfx.play_at("olm_click", world, global_position, 4.0, 1.25, 40.0)
+		if world.coop != null:
+			world.coop.creature_event(self, "click", [4.0, 1.25])
 	_enter(S.HUNT)
 	_go_to(_heard_pos)
 
@@ -433,7 +478,13 @@ func _pick_roam() -> void:
 	var reach: Array = seen.keys()
 	# It feels divers in the water (fins, bubbles, the bell's clank) and often prowls towards
 	# where they are, roughly. That's what brings it to you.
-	var p := world.player if world != null else null
+	var p: Player = null
+	var cands: Array = []
+	for pl in (world.coop.all_players() if world != null and world.coop != null else [world.player]):
+		if not (pl as Player).dead and (pl as Player).head_under:
+			cands.append(pl)
+	if not cands.is_empty():
+		p = cands[_rng.randi() % cands.size()]
 	if p != null and not p.dead and p.head_under and _rng.randf() < Balance.OLM_PROWL_CHANCE:
 		var aim := p.global_position + Vector3(_rng.randf_range(-1, 1), 0, _rng.randf_range(-1, 1)) * Balance.OLM_PROWL_SLOP
 		var bestg := -1
@@ -643,6 +694,8 @@ func spear_test(a: Vector3, b: Vector3) -> bool:
 func on_speared(_dmg: float, _dir: Vector3) -> void:
 	hits += 1
 	Sfx.play_at("olm_roar", world, global_position, 4.0, 1.3, 40.0)
+	if world.coop != null:
+		world.coop.creature_event(self, "roar", [4.0, 1.3])
 	if hits >= 3:
 		# Had enough: off to the far end of its half for a while.
 		var far := 0
@@ -655,7 +708,7 @@ func on_speared(_dmg: float, _dir: Vector3) -> void:
 		_path = cave.big_path(cave.big_nearest(global_position), far)
 		_enter(S.FLEE)
 		return
-	_heard_pos = world.player.global_position + Vector3(0, 0.9, 0)
+	_heard_pos = _nearest_player(global_position).global_position + Vector3(0, 0.9, 0)
 	_heard_t = Time.get_ticks_msec() * 0.001
 	_enter(S.RECOVER)
 
@@ -738,3 +791,68 @@ func dev_skip_grace() -> void:
 
 func body_points() -> PackedVector3Array:
 	return _pts
+
+
+# ------------------------------------------------------------------ co-op
+
+func net_spawn_args() -> Array:
+	return [side_dir, index]
+
+
+func net_build(w: World, s: Location, a: Array) -> void:
+	var cs := s as CaveSite
+	setup(w, cs, cs.cave, a[0], int(a[1]))
+	cs.olms.append(self)
+
+
+func net_state() -> Array:
+	return [global_position, _heading, _speed, int(state), _head_lift, _head_sweep, _jaw]
+
+
+func net_apply(a: Array) -> void:
+	_net_pos = a[0]
+	_heading = a[1]
+	_speed = float(a[2])
+	var st := int(a[3]) as S
+	if st != state:
+		state = st
+		_state_t = 0.0
+	_head_lift = float(a[4])
+	_head_sweep = float(a[5])
+	_jaw = float(a[6])
+	if not _net_has:
+		_net_has = true
+		global_position = _net_pos
+		_trail.clear()
+		for i in int(LENGTH / 0.1) + 4:
+			_trail.append(global_position - _heading * 0.1 * i)
+
+
+func net_event(ev: String, args: Array) -> void:
+	match ev:
+		"roar":
+			Sfx.play_at("olm_roar", world, global_position, float(args[0]), float(args[1]), 45.0)
+		"click":
+			Sfx.play_at("olm_click", world, global_position, float(args[0]), float(args[1]), 40.0)
+		"chomp":
+			Sfx.play_at("chomp", world, args[0], 6.0, 0.7)
+
+
+func _net_puppet(delta: float) -> void:
+	_state_t += delta
+	if _net_has:
+		if global_position.distance_to(_net_pos) > 6.0:
+			global_position = _net_pos
+		else:
+			global_position = global_position.lerp(_net_pos, clampf(delta * 10.0, 0.0, 1.0))
+	# Ambient clicking is local (it's just a sound): roughly how the host's olm clicks.
+	match state:
+		S.LISTEN:
+			_clicks(delta, 0.5)
+		S.STALK:
+			_clicks(delta, 1.2)
+		S.HUNT:
+			_clicks(delta, 3.0)
+		S.SEARCH:
+			_clicks(delta, 0.8)
+	_update_body(delta)

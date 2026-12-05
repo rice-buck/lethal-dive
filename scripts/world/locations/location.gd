@@ -111,6 +111,48 @@ func get_items() -> Array:
 	return out
 
 
+# ------------------------------------------------------------------ co-op
+
+## Creatures built together with the location itself (same on every machine, e.g. reef morays).
+func static_creatures() -> Array:
+	return []
+
+
+## Client: the host's bell just left. Reset what start_dive() resets, but spawn nothing
+## (the host's monsters arrive as "cspawn" messages).
+func client_start_dive() -> void:
+	pass
+
+
+## Client: build the monster/hazard the host made. Each class knows how from its spawn args.
+func net_build_creature(kind: String, args: Array) -> Node:
+	var c: Node = null
+	match kind:
+		"Shark":
+			c = Shark.new()
+		"HauntedDiver":
+			c = HauntedDiver.new()
+		"SeaMine":
+			c = SeaMine.new()
+		"Olm":
+			c = Olm.new()
+		"Angler":
+			c = Angler.new()
+		"FallingStalactite":
+			c = FallingStalactite.new()
+	if c == null:
+		return null
+	creatures_root.add_child(c)
+	c.call("net_build", world, self, args)
+	_net_built(c)
+	return c
+
+
+## Locations that keep lists of their monsters add client-built ones here.
+func _net_built(_c: Node) -> void:
+	pass
+
+
 ## Where the dev "teleport to seafloor" button sends you.
 func dev_seafloor_point() -> Vector3:
 	return Vector3(0, get_bell_landing_y() + 1.0, 6.0)

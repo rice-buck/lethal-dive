@@ -8,6 +8,8 @@ var contents: Array = []
 var _lid: Node3D
 var _ia: Interactable
 var _opened := false
+var crate_id := 0
+var target := Vector3.ZERO
 
 
 static func crate_mesh(k: MeshKit, at: Vector3) -> void:
@@ -55,9 +57,11 @@ func setup(w: World, ids: Array) -> void:
 	_ia = Interactable.make(self, Vector3(0.9, 0.8, 0.8), Vector3(0, 0.1, 0), "", open, _prompt, "Supply crate")
 
 
-func drop_to(target: Vector3) -> void:
+func drop_to(to: Vector3) -> void:
+	target = to
+	_ia.key = "crate:%d" % crate_id
 	var tw := create_tween()
-	tw.tween_property(self, "global_position", target, 0.55).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tw.tween_property(self, "global_position", to, 0.55).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	tw.tween_callback(func() -> void: Sfx.play_at("bell_clank", world, global_position, -4.0, 1.6))
 
 
@@ -70,13 +74,30 @@ func _prompt(_p: Node) -> String:
 	return "E: Open supply crate  (%s)" % ", ".join(PackedStringArray(names))
 
 
-func open(_p: Node = null) -> void:
+func is_opened() -> bool:
+	return _opened
+
+
+## The lid flying open (every machine).
+func open_visual() -> void:
 	if _opened:
 		return
 	_opened = true
 	Sfx.play_at("crate_open", world, global_position, 0.0)
 	var tw := create_tween()
 	tw.tween_property(_lid, "rotation:x", -2.2, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	if is_instance_valid(_ia):
+		_ia.queue_free()
+	get_tree().create_timer(2.5).timeout.connect(_vanish)
+
+
+## Host: open it and spill the gear onto the deck.
+func open(_p: Node = null) -> void:
+	if _opened:
+		return
+	open_visual()
+	if world.coop != null:
+		world.coop.crate_opened(self)
 	var n := contents.size()
 	for i in n:
 		var it := ItemDB.create_item(str(contents[i]), GameState.rng)
@@ -87,8 +108,6 @@ func open(_p: Node = null) -> void:
 		it.global_position = pos
 		it.linear_velocity = Vector3(cos(a), 2.0, sin(a)) * 0.8
 		it.pop()
-	_ia.queue_free()
-	get_tree().create_timer(2.5).timeout.connect(_vanish)
 
 
 func _vanish() -> void:

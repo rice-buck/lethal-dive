@@ -378,9 +378,14 @@ func _build_life() -> void:
 
 # ------------------------------------------------------------------ dive loop
 
+func client_start_dive() -> void:
+	divers.clear()
+	mines.clear()
+
+
 func start_dive() -> void:
 	divers.clear()
-	var n := Balance.WRECK_DIVERS
+	var n := Balance.WRECK_DIVERS + (1 if GameState.crew_size() >= Balance.COOP_MONSTERS_AT else 0)
 	var span := Wreck.X1 - Wreck.X0
 	for i in n:
 		var d := HauntedDiver.new()
@@ -465,6 +470,7 @@ func reroll_scrap() -> void:
 	clear_items()
 	rng.seed = GameState.rng.randi()
 	var count := rng.randi_range(Balance.WRECK_SCRAP_MIN, Balance.WRECK_SCRAP_MAX)
+	count = roundi(Balance.crew_scale(float(count), Balance.COOP_SCRAP_PER_EXTRA, GameState.crew_size()))
 	var kind_w := {"cabin": 3, "suite": 6, "store": 4, "mail": 5, "cargo": 8, "boiler": 4, "engine": 6, "forepeak": 4, "aft": 4,
 		"dining": 6, "lounge": 6, "library": 5, "atrium": 8, "bridge": 6, "wireless": 5, "officers": 4, "gym": 3, "galley": 3,
 		"hospital": 3, "pool": 4, "cafe": 4, "suite_hall": 6, "corridor": 1, "stair": 1, "trunk": 2, "foyer": 2, "bath": 2,

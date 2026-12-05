@@ -54,10 +54,10 @@ func use_item(player: Node) -> void:
 	if laying:
 		_stop(true)
 		return
-	if line_left <= 0.5:
-		GameState.toast("The reel is empty.", 1.5)
-		return
 	var p := player as Player
+	if line_left <= 0.5:
+		p._tell("The reel is empty.", 1.5)
+		return
 	if p == null or p.world == null or p.world.location == null:
 		return
 	_player = p
@@ -72,7 +72,9 @@ func use_item(player: Node) -> void:
 	_line.begin(start, (p.world.location as CaveSite).cave if p.world.location is CaveSite else null)
 	_last_ok = start
 	Sfx.play_at("reel_tie", self, start, -4.0)
-	GameState.toast("Tied off. Laying line.", 1.5)
+	p._tell("Tied off. Laying line.", 1.5)
+	_net_line("begin", [start])
+	net_touch()
 
 
 ## Called at the start of each dive: yesterday's line is gone, the reel is full again.
@@ -81,6 +83,7 @@ func rewind() -> void:
 	_line = null
 	line_left = Balance.REEL_LENGTH
 	_refresh_spool()
+	net_touch()
 
 
 func _anchor_point() -> Vector3:
@@ -89,6 +92,9 @@ func _anchor_point() -> Vector3:
 
 func _process(delta: float) -> void:
 	super._process(delta)
+	if Net.is_client():
+		_client_live(delta)
+		return
 	if not laying:
 		return
 	if _line == null or not is_instance_valid(_line) or _player == null or not is_instance_valid(_player):
@@ -110,10 +116,14 @@ func _process(delta: float) -> void:
 		_last_ok = here
 	var live := tail.distance_to(here)
 	_line.set_live(here, delta)
+	_live_t -= delta
+	if _live_t <= 0.0:
+		_live_t = 0.1
+		_net_line("live", [here])
 	if live > line_left:
 		_commit(tail + (here - tail).normalized() * line_left)
 		_stop(false)
-		GameState.toast("The reel is out of line.", 2.0)
+		_player._tell("The reel is out of line.", 2.0)
 		return
 	# Reel ticking as line pays out.
 	_click_t -= delta * clampf(_player.velocity.length(), 0.0, 4.0)
@@ -128,6 +138,8 @@ func _commit(pt: Vector3) -> void:
 	_line.add_point(pt)
 	_last_ok = pt
 	_refresh_spool()
+	_net_line("pt", [pt])
+	net_touch()
 
 
 func _stop(tie: bool) -> void:
@@ -136,11 +148,14 @@ func _stop(tie: bool) -> void:
 		if _line.last_point().distance_to(end) > 0.3:
 			_commit(end)
 		_line.finish()
+		_net_line("end", [])
 		if tie:
 			Sfx.play_at("reel_tie", self, end, -4.0)
-			GameState.toast("Line tied off.", 1.2)
+			if _player != null and is_instance_valid(_player):
+				_player._tell("Line tied off.", 1.2)
 	laying = false
 	_line = null
+	net_touch()
 
 
 func _clear(a: Vector3, b: Vector3) -> bool:
@@ -153,6 +168,64 @@ func _refresh_spool() -> void:
 	if _spool != null:
 		var f := clampf(line_left / Balance.REEL_LENGTH, 0.0, 1.0)
 		_spool.scale = Vector3(1.0, 0.35 + 0.65 * f, 0.35 + 0.65 * f)
+
+
+# ------------------------------------------------------------------ co-op
+# The host lays the line (it knows where everyone's diver is); clients draw the same line from
+# its tie-offs, plus the live stretch to the reel.
+
+var _live_t := 0.0
+var _live_to := Vector3.ZERO
+var _live_on := false
+
+
+func _net_line(ev: String, args: Array) -> void:
+	var w: World = _player.world if _player != null and is_instance_valid(_player) else null
+	if w != null and w.coop != null:
+		w.coop.line_event(self, ev, args)
+
+
+func net_line(ev: String, args: Array) -> void:
+	var w: World = Coop.inst.world if Coop.inst != null else null
+	if w == null or w.location == null:
+		return
+	match ev:
+		"begin":
+			_line = GuideLine.new()
+			var parent: Node = w.location
+			var gl = w.location.get("guide_lines")
+			if gl is Node3D:
+				parent = gl
+			parent.add_child(_line)
+			_line.begin(args[0], (w.location as CaveSite).cave if w.location is CaveSite else null)
+			Sfx.play_at("reel_tie", self, args[0], -4.0)
+			_live_on = false
+		"pt":
+			if _line != null and is_instance_valid(_line):
+				_line.add_point(args[0])
+		"live":
+			_live_to = args[0]
+			_live_on = true
+		"end":
+			if _line != null and is_instance_valid(_line):
+				_line.finish()
+			_line = null
+			_live_on = false
+
+
+func _client_live(delta: float) -> void:
+	if _live_on and _line != null and is_instance_valid(_line):
+		_line.set_live(_live_to, delta)
+
+
+func net_extra() -> Dictionary:
+	return {"left": line_left, "laying": laying}
+
+
+func net_apply_extra(d: Dictionary) -> void:
+	line_left = float(d.get("left", line_left))
+	laying = bool(d.get("laying", laying))
+	_refresh_spool()
 
 
 func get_inspect_text() -> String:

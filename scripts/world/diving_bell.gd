@@ -7,7 +7,7 @@ extends AnimatableBody3D
 
 signal departed
 signal landed
-signal surfaced(player_aboard: bool)
+signal surfaced
 
 enum BellState { DOCKED, DESCENDING, BOTTOM, ASCENDING }
 
@@ -346,7 +346,7 @@ func _build_visual() -> void:
 	_lever.add_child(lm)
 	_lever.rotation.x = deg_to_rad(LEVER_UP)
 	Interactable.make(self, Vector3(0.9, 1.0, 0.6), Vector3(0, 1.35, A - 0.35), "",
-		_lever_use, _lever_prompt, "Bell lever")
+		_lever_use, _lever_prompt, "Bell lever").key = "lever"
 	_build_screen(pmat)
 
 	# Bubbles leaking from the roof vent while underwater.
@@ -427,9 +427,16 @@ func _add_slot(p: Vector3, large: bool) -> void:
 
 # ------------------------------------------------------------------ movement / air
 
+var _net_y := 0.0
+var _net_has := false
+
+
 func _physics_process(delta: float) -> void:
 	_update_lever(delta)
 	_t += delta
+	if Net.is_client():
+		_net_follow(delta)
+		return
 	var spd := Balance.BELL_SPEED * (Balance.BELL_FAST_MULT if Dev.fast_bell else 1.0)
 	var y_before := position.y
 	match bell_state:
@@ -445,10 +452,12 @@ func _physics_process(delta: float) -> void:
 				position = dock_pos
 				bell_state = BellState.DOCKED
 				Sfx.play_at("bell_clank", self, global_position + Vector3(0, 1.0, 0), -2.0, 1.1)
-				var aboard := world != null and world.player != null and not world.player.dead \
-					and is_point_inside(world.player.global_position + Vector3(0, 0.9, 0))
-				surfaced.emit(aboard)
+				surfaced.emit()
 	cable_speed = (y_before - position.y) / maxf(delta, 0.0001)
+	_update_visuals(delta)
+
+
+func _update_visuals(delta: float) -> void:
 	var wet := global_position.y + H < Balance.WATER_Y
 	if wet != _was_wet:
 		_was_wet = wet
@@ -469,17 +478,37 @@ func _drain_air(delta: float) -> void:
 		var t: float = th
 		if air <= t and not _warned.has(t):
 			_warned[t] = true
-			GameState.toast("BELL AIR: %s left — get back to the bell!" % Balance.fmt_time(air), 4.0)
-			if world != null:
-				Sfx.play("warn", world, -4.0)
+			_announce("BELL AIR: %s left — get back to the bell!" % Balance.fmt_time(air))
 	if air <= 0.0 and (bell_state == BellState.BOTTOM or bell_state == BellState.DESCENDING):
-		GameState.banner("BELL AIR DEPLETED", "The bell is surfacing. Get inside!", 3.0)
+		if world != null and world.coop != null:
+			world.coop.announce_banner("BELL AIR DEPLETED", "The bell is surfacing. Get inside!", 3.0)
+		else:
+			GameState.banner("BELL AIR DEPLETED", "The bell is surfacing. Get inside!", 3.0)
 		start_ascent()
+
+
+func _announce(text: String) -> void:
+	if world != null and world.coop != null:
+		world.coop.announce(text, 4.0)
+		world.coop.fx("sfx", ["warn", -4.0])
+	else:
+		GameState.toast(text, 4.0)
+	if world != null:
+		Sfx.play("warn", world, -4.0)
 
 
 ## Gives up to `tank_seconds` of air from the reserve. Returns how much was actually given.
 func supply_air(tank_seconds: float) -> float:
 	if bell_state == BellState.DOCKED or Dev.infinite_bell_air:
+		return tank_seconds
+	if Net.is_client():
+		# Our copy of the bell only mirrors the host's: breathe from it and tell the host.
+		if air <= 0.0:
+			return 0.0
+		var c := tank_seconds * Balance.BELL_REFILL_COST
+		air = maxf(air - c, 0.0)
+		if world != null and world.coop != null:
+			world.coop.used_bell_air(c)
 		return tank_seconds
 	var cost := tank_seconds * Balance.BELL_REFILL_COST
 	if cost > air:
@@ -592,7 +621,8 @@ func _lever_use(_p: Node) -> void:
 		BellState.DOCKED:
 			var reason := world.dive_block_reason()
 			if reason != "":
-				GameState.toast(reason, 3.0)
+				if _p is Player:
+					(_p as Player)._tell(reason, 3.0)
 				return
 			_pull_lever()
 			start_descent(world.location.get_bell_landing_y())
@@ -603,14 +633,14 @@ func _lever_use(_p: Node) -> void:
 
 # ------------------------------------------------------------------ stowing
 
-func try_stow(it: Item) -> bool:
+func try_stow(it: Item, who: Player = null) -> bool:
 	if used_volume + it.volume > Balance.BELL_CAPACITY:
-		GameState.toast("The bell is full! (%d/%d)  The %s won't fit." % [used_volume, Balance.BELL_CAPACITY, it.display_name], 3.0)
+		_tell(who, "The bell is full! (%d/%d)  The %s won't fit." % [used_volume, Balance.BELL_CAPACITY, it.display_name])
 		return false
 	var large := it.volume >= 3
 	var idx := _find_slot(large)
 	if idx == -1:
-		GameState.toast("No floor space left in the bell for the %s." % it.display_name, 3.0)
+		_tell(who, "No floor space left in the bell for the %s." % it.display_name)
 		return false
 	_slot_items[idx] = it
 	used_volume += it.volume
@@ -619,6 +649,76 @@ func try_stow(it: Item) -> bool:
 	it.stow_into(self, stow_root, p + Vector3(0, it.size.y * 0.5 + 0.03, 0))
 	Sfx.play_at("stow", self, it.global_position, -4.0, randf_range(0.9, 1.15))
 	return true
+
+
+func _tell(who: Player, text: String) -> void:
+	if who != null:
+		who._tell(text, 3.0)
+	else:
+		GameState.toast(text, 3.0)
+
+
+func slot_of(it: Item) -> int:
+	return _slot_items.find(it)
+
+
+## Co-op client: the host put `it` on rack slot `idx`.
+func stow_at(it: Item, idx: int) -> void:
+	if idx < 0 or idx >= _slots.size():
+		return
+	if _slot_items[idx] == it:
+		return
+	it.detach()
+	if _slot_items[idx] != null and _slot_items[idx] != it:
+		release_item(_slot_items[idx])
+	_slot_items[idx] = it
+	used_volume += it.volume
+	stowed.append(it)
+	var p: Vector3 = _slots[idx]
+	it.stow_into(self, stow_root, p + Vector3(0, it.size.y * 0.5 + 0.03, 0))
+	Sfx.play_at("stow", self, it.global_position, -4.0, randf_range(0.9, 1.15))
+
+
+## Host -> clients: where the bell is and how it's doing.
+func net_state() -> Array:
+	return [position.y, int(bell_state), air, bottom_y]
+
+
+func net_apply(a: Array) -> void:
+	_net_y = float(a[0])
+	var st := int(a[1]) as BellState
+	if st != bell_state:
+		if st == BellState.BOTTOM and bell_state == BellState.DESCENDING:
+			Sfx.play_at("bell_clank", self, global_position + Vector3(0, 1.0, 0), 2.0, 0.8)
+		elif st == BellState.DOCKED and bell_state == BellState.ASCENDING:
+			Sfx.play_at("bell_clank", self, global_position + Vector3(0, 1.0, 0), -2.0, 1.1)
+		if st == BellState.DESCENDING or (st == BellState.ASCENDING and bell_state == BellState.BOTTOM):
+			_lever_kick = 1.0
+		bell_state = st
+		if st == BellState.DESCENDING:
+			_warned.clear()
+	air = float(a[2])
+	bottom_y = float(a[3])
+	if not _net_has:
+		_net_has = true
+		position.y = _net_y
+
+
+## Client: glide to where the host's bell is (smoothly, so riding in it isn't jerky).
+func _net_follow(delta: float) -> void:
+	var y_before := position.y
+	if _net_has:
+		var spd := Balance.BELL_SPEED * (Balance.BELL_FAST_MULT if Dev.fast_bell else 1.0)
+		var d := _net_y - position.y
+		if absf(d) > 4.0:
+			position.y = _net_y
+		else:
+			# Follow at the bell's own speed plus a little catch-up.
+			position.y = move_toward(position.y, _net_y, (spd + absf(d) * 2.0) * delta)
+		if bell_state == BellState.DOCKED and absf(position.y - dock_pos.y) < 0.5:
+			position = dock_pos
+	cable_speed = (y_before - position.y) / maxf(delta, 0.0001)
+	_update_visuals(delta)
 
 
 func _find_slot(large: bool) -> int:

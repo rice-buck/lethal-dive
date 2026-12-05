@@ -22,8 +22,14 @@ config/icon="res://icon.svg"
 
 [autoload]
 
+Net="*res://scripts/autoload/net.gd"
 GameState="*res://scripts/autoload/game_state.gd"
 Dev="*res://scripts/autoload/dev.gd"
+Voice="*res://scripts/autoload/voice.gd"
+
+[audio]
+
+driver/enable_input=true
 
 [display]
 

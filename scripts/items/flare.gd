@@ -73,7 +73,10 @@ func use_item(_player: Node) -> void:
 
 
 func ignite() -> void:
+	if lit:
+		return
 	lit = true
+	net_touch()
 	Sfx.play_at("flare_ignite", self, global_position, -2.0)
 	var hiss := AudioStreamPlayer3D.new()
 	hiss.stream = Sfx.stream("flare_loop")
@@ -97,6 +100,15 @@ func _process(delta: float) -> void:
 	if lit:
 		_t += delta
 		_light.light_energy = Balance.FLARE_ENERGY * (0.85 + 0.15 * sin(_t * 23.0) * sin(_t * 7.0))
+
+
+func net_extra() -> Dictionary:
+	return {"lit": lit}
+
+
+func net_apply_extra(d: Dictionary) -> void:
+	if bool(d.get("lit", false)) and not lit:
+		ignite()
 
 
 func get_inspect_text() -> String:

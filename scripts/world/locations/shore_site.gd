@@ -108,8 +108,10 @@ func _build_shack(body: StaticBody3D) -> void:
 	Geo.sphere(_npc, 0.03, Vector3(-0.2, 1.65, -0.08), Color.BLACK)
 	Geo.sphere(_npc, 0.045, Vector3(-0.23, 1.58, 0), Color(0.85, 0.5, 0.45))                           # nose
 
-	Interactable.make(self, Vector3(1.4, 1.8, 4.0), Vector3(8.1, 2.4, -9.25), "E: Talk to Marlow (sell scrap)",
+	var marlow := Interactable.make(self, Vector3(1.4, 1.8, 4.0), Vector3(8.1, 2.4, -9.25), "E: Talk to Marlow (sell scrap)",
 		world.hud.open_merchant, Callable(), "Marlow (merchant)")
+	marlow.key = "marlow"
+	marlow.local_only = true
 
 
 func _build_scenery(body: StaticBody3D) -> void:

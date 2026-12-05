@@ -44,9 +44,15 @@ var home := Vector3.ZERO        # territory centre (y ignored)
 var home_r := 40.0
 ## Only one shark hunts you at a time (no ganging up). Whoever holds this is the hunter.
 static var _hunter: Shark = null
+# co-op
+var _tp: Player = null             # the diver it's dealing with (host)
+var _spawn_args: Array = []
+var _net_xf := Transform3D()
+var _net_has := false
 
 
 func build(w: World, s: Location, pos: Vector3, territory: Vector3 = Vector3.INF, territory_r: float = 40.0) -> void:
+	_spawn_args = [pos, territory, territory_r]
 	home = pos if territory == Vector3.INF else territory
 	home_r = territory_r
 	world = w
@@ -100,10 +106,14 @@ var _lunge := false
 func _physics_process(delta: float) -> void:
 	if world == null or world.player == null:
 		return
+	if Net.is_client():
+		_net_puppet(delta)
+		return
 	if state == S.DEAD:
 		_sink(delta)
 		return
-	var p := world.player
+	_tp = CreatureNet.pick_target(self, _tp, world, CreatureNet.in_water)
+	var p := _tp
 	_state_t += delta
 	var player_pos := p.global_position + Vector3(0, 0.9, 0)
 	var valid := Dev.monsters and not p.dead and p.head_under and not p.in_air_pocket
@@ -247,11 +257,11 @@ func _enter(s: S) -> void:
 			if _circle_time <= 0.0 or _circle_time > Balance.SHARK_CIRCLE_TIME_MAX + 0.01:
 				_circle_time = _rng.randf_range(Balance.SHARK_CIRCLE_TIME_MIN, Balance.SHARK_CIRCLE_TIME_MAX)
 			_circle_dir = 1.0 if _rng.randf() < 0.5 else -1.0
-			var rel := global_position - world.player.global_position
+			var rel := global_position - (_tp.global_position if _tp != null else world.player.global_position)
 			_circle_ang = atan2(rel.z, rel.x)
 			_no_reach_t = 0.0
 		S.TELEGRAPH:
-			Sfx.play("sting", world, -2.0)
+			_sting()
 		S.CHARGE:
 			_bitten = false
 		S.RETREAT:
@@ -269,6 +279,8 @@ func on_speared(dmg: float, dir: Vector3) -> void:
 	velocity += dir * 4.0
 	Sfx.play_at("shark_hurt", world, global_position, 2.0)
 	_bleed()
+	if world.coop != null:
+		world.coop.creature_event(self, "hurt", [])
 	if health <= 0.0:
 		state = S.DEAD
 		_state_t = 0.0
@@ -276,7 +288,10 @@ func on_speared(dmg: float, dir: Vector3) -> void:
 			_hunter = null
 		remove_from_group("monsters")
 		collision_layer = 0
-		GameState.toast("The shark is dead.", 3.0)
+		if world.coop != null:
+			world.coop.announce("The shark is dead.", 3.0)
+		else:
+			GameState.toast("The shark is dead.", 3.0)
 		return
 	_enter(S.RETREAT)
 
@@ -327,9 +342,17 @@ func force_charge() -> void:
 	_enter(S.TELEGRAPH)
 
 
+## The warning sting: everyone near enough to be in danger hears it.
+func _sting() -> void:
+	if world.player.global_position.distance_to(global_position) < 45.0:
+		Sfx.play("sting", world, -2.0)
+
+
 func _bite(p: Player) -> void:
 	_bitten = true
 	Sfx.play_at("bite", world, p.global_position, 4.0)
+	if world.coop != null:
+		world.coop.creature_event(self, "bite", [p.global_position])
 	p.take_hit(Balance.SHARK_BITE_DAMAGE, "Mauled by a shark", global_position)
 
 
@@ -371,7 +394,7 @@ func _has_los(target: Vector3) -> bool:
 
 ## Can a body our size actually get to the diver? (False inside tunnels, caves, the bell.)
 func _can_reach(target: Vector3) -> bool:
-	if world.player.in_air_pocket:
+	if _tp != null and _tp.in_air_pocket:
 		return false
 	var to := target + Vector3(0, 0.3, 0)
 	var motion := to - global_position
@@ -467,3 +490,50 @@ func threat_to(p: Player) -> float:
 func get_inspect_text() -> String:
 	return "Shark — %s (%.1fs)%s\nreachable %s   line of sight %s   no-reach %.1fs\nhealth %.0f   speed %.1f m/s   territory r %.0f m" % [
 		S.keys()[state], _state_t, "  HUNTING" if _hunter == self else "", _reachable, _los, _no_reach_t, health, velocity.length(), home_r]
+
+
+# ------------------------------------------------------------------ co-op
+
+func net_spawn_args() -> Array:
+	return _spawn_args
+
+
+func net_build(w: World, s: Location, a: Array) -> void:
+	build(w, s, a[0], a[1], float(a[2]))
+
+
+func net_state() -> Array:
+	return [global_transform, int(state), _rate, _amp]
+
+
+func net_apply(a: Array) -> void:
+	_net_xf = a[0]
+	var st := int(a[1]) as S
+	if st != state:
+		if st == S.TELEGRAPH:
+			_sting()
+		if st == S.DEAD:
+			remove_from_group("monsters")
+			collision_layer = 0
+			_state_t = 0.0
+		state = st
+	_rate = float(a[2])
+	_amp = float(a[3])
+	if not _net_has:
+		_net_has = true
+		global_transform = _net_xf
+
+
+func net_event(ev: String, args: Array) -> void:
+	match ev:
+		"bite":
+			Sfx.play_at("bite", world, args[0], 4.0)
+		"hurt":
+			Sfx.play_at("shark_hurt", world, global_position, 2.0)
+			_bleed()
+
+
+func _net_puppet(delta: float) -> void:
+	if _net_has:
+		CreatureNet.follow(self, _net_xf, delta)
+	_animate(delta)

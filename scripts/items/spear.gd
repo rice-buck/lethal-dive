@@ -14,11 +14,25 @@ var _t := 0.0
 var _item: Item
 var _rope: MeshInstance3D
 var _mat: StandardMaterial3D
+## Who fired it (their spear gun, their rope, they reel the catch in).
+var shooter: Player
+## Co-op: every spear has an id so the clients' copies can follow what the host's does.
+var sid := 0
+var cosmetic := false            # a client's copy: flies, but the host decides what it hits
+static var _next_sid := 1
 
 
-func launch(w: World, from_gun: SpearGun, from: Vector3, dir: Vector3) -> void:
+func launch(w: World, from_gun: SpearGun, from: Vector3, dir: Vector3, who: Player = null) -> void:
 	world = w
 	gun = from_gun
+	shooter = who if who != null else w.player
+	if not cosmetic:
+		sid = _next_sid
+		_next_sid += 1
+		if w.coop != null:
+			w.coop.fx("spear", [sid, from, dir, shooter.peer_id, from_gun.uid if from_gun != null else 0])
+	if w.coop != null:
+		w.coop.spears[sid] = self
 	name = "Spear"
 	top_level = true
 	_mat = Item.material_for("metal", true)
@@ -53,10 +67,15 @@ func launch(w: World, from_gun: SpearGun, from: Vector3, dir: Vector3) -> void:
 func _physics_process(delta: float) -> void:
 	if world == null or world.player == null:
 		return
+	if shooter == null or not is_instance_valid(shooter):
+		shooter = world.player
 	_t += delta
 	match state:
 		S.FLYING:
-			_fly(delta)
+			if cosmetic:
+				_fly_cosmetic(delta)
+			else:
+				_fly(delta)
 		S.REELING:
 			_reel(delta)
 		S.SINKING:
@@ -82,7 +101,7 @@ func _fly(delta: float) -> void:
 			_hit_monster(m, to)
 			return
 	var space := get_world_3d().direct_space_state
-	var q := PhysicsRayQueryParameters3D.create(from + tip, to + tip, Layers.WORLD | Layers.ITEMS | Layers.CREATURES, [world.player.get_rid()])
+	var q := PhysicsRayQueryParameters3D.create(from + tip, to + tip, Layers.WORLD | Layers.ITEMS | Layers.CREATURES, [shooter.get_rid()])
 	var hit := space.intersect_ray(q)
 	if not hit.is_empty():
 		var col: Object = hit["collider"]
@@ -100,6 +119,51 @@ func _fly(delta: float) -> void:
 	if _vel.length() < 1.0:
 		state = S.SINKING
 		_t = 0.0
+		_tell_clients(S.SINKING, global_position, 0)
+
+
+## A client's copy in flight: just the arc (the host says where it ends up).
+func _fly_cosmetic(delta: float) -> void:
+	if _t > Balance.SPEAR_RANGE_TIME:
+		_vel *= pow(0.02, delta)
+	_vel.y -= 1.2 * delta
+	global_position += _vel * delta
+	if _vel.length() > 0.5:
+		look_at(global_position + _vel, Vector3.UP if absf(_vel.normalized().y) < 0.98 else Vector3.FORWARD)
+	if _t > 6.0:
+		queue_free()
+
+
+func _tell_clients(st: S, at: Vector3, ref: int) -> void:
+	if not cosmetic and world.coop != null:
+		world.coop.fx("spear_s", [sid, int(st), at, ref])
+
+
+## Client: the host's spear did something.
+func net_state(st: int, at: Vector3, ref: int) -> void:
+	match st:
+		S.STUCK:
+			_stick(at, Vector3.ZERO)
+		S.REELING:
+			var it: Item = Coop._live(world.coop.items.get(ref, null))
+			if it != null:
+				state = S.REELING
+				_item = it
+				global_position = at
+				_t = 0.0
+		S.IN_MONSTER:
+			var m: Node = Coop._live(world.coop.creatures.get(ref, null))
+			global_position = at
+			if m != null and is_instance_valid(m) and m is Node3D:
+				_hit_monster_visual(m as Node3D, at)
+			else:
+				queue_free()
+		S.SINKING:
+			global_position = at
+			state = S.SINKING
+			_t = 0.0
+		_:
+			queue_free()
 
 
 func _start_reel(it: Item, at: Vector3) -> void:
@@ -108,21 +172,27 @@ func _start_reel(it: Item, at: Vector3) -> void:
 	_item.freeze = true
 	global_position = at
 	Sfx.play_at("drop", world, at, -2.0, 1.6)
+	_tell_clients(S.REELING, at, it.uid)
 
 
 func _reel(delta: float) -> void:
 	if _item == null or not is_instance_valid(_item) or _item.state != Item.State.WORLD:
 		_return_spear()
 		return
-	var p := world.player
-	var target := p.camera.global_position - p.camera.global_transform.basis.z * 1.1 - Vector3(0, 0.3, 0)
+	if cosmetic:
+		global_position = _item.global_position
+		return
+	var p := shooter
+	var cam := p.aim_xform()
+	var target := cam.origin - cam.basis.z * 1.1 - Vector3(0, 0.3, 0)
 	var pos := _item.global_position
 	var d := target - pos
 	if d.length() < 0.4 or _t > 8.0:
 		_item.freeze = false
 		if not p.give_item(_item):
 			_item.linear_velocity = Vector3.ZERO
-			GameState.toast("Reeled in the %s (hands full, it's floating by you)." % _item.display_name, 2.5)
+			_item.net_touch()
+			p._tell("Reeled in the %s (hands full, it's floating by you)." % _item.display_name, 2.5)
 		_return_spear()
 		return
 	_item.global_position = pos + d.normalized() * minf(Balance.SPEAR_REEL_SPEED * delta, d.length())
@@ -131,14 +201,31 @@ func _reel(delta: float) -> void:
 
 
 func _return_spear() -> void:
+	if cosmetic:
+		queue_free()
+		return
 	if gun != null and is_instance_valid(gun):
 		gun.add_spears(1)
+	_tell_clients(S.FLYING, global_position, -1)    # (-1 = gone)
 	queue_free()
 
 
 func _hit_monster(m: Object, at: Vector3) -> void:
 	m.call("on_speared", Balance.SPEAR_DAMAGE, _vel.normalized())
 	Sfx.play_at("bite", world, at, -4.0, 0.7)
+	if world.coop != null and m is Node:
+		_tell_clients(S.IN_MONSTER, at, world.coop.cid_of(m as Node))
+	if m is Node3D:
+		_hit_monster_visual(m as Node3D, at)
+	else:
+		state = S.IN_MONSTER
+		_t = 0.0
+		_rope.visible = false
+
+
+func _hit_monster_visual(m: Node3D, at: Vector3) -> void:
+	if cosmetic:
+		Sfx.play_at("bite", world, at, -4.0, 0.7)
 	state = S.IN_MONSTER
 	_t = 0.0
 	if m is Node3D:
@@ -155,7 +242,9 @@ func _stick(at: Vector3, normal: Vector3) -> void:
 	global_position = at
 	_rope.visible = false
 	Sfx.play_at("drop", world, at, -6.0, 2.2)
+	_tell_clients(S.STUCK, at + (normal * 0.05 if normal.length() > 0.1 else Vector3.ZERO), 0)
 	var ia := Interactable.make(self, Vector3(0.35, 0.35, 0.9), Vector3.ZERO, "", _pull_out, _pull_prompt, "Stuck spear")
+	ia.key = "spear:%d" % sid
 	# Lean it out of the surface a little so it reads as stuck in.
 	if normal.length() > 0.1:
 		global_position = at + normal * 0.05
@@ -173,19 +262,20 @@ func _pull_out(p: Node) -> void:
 		if it is SpearGun:
 			if (it as SpearGun).add_spears(1) > 0:
 				Sfx.play("stow", p, -8.0, 1.8)
+				_tell_clients(S.FLYING, global_position, -1)
 				queue_free()
 			else:
-				GameState.toast("The quiver is full.", 1.5)
+				(p as Player)._tell("The quiver is full.", 1.5)
 			return
 
 
 func _update_rope() -> void:
 	var show := state == S.FLYING or state == S.REELING
 	_rope.visible = show
-	if not show or gun == null or not is_instance_valid(gun):
+	if not show or shooter == null or not is_instance_valid(shooter):
 		return
-	var p := world.player
-	var a := p.camera.global_position - p.camera.global_transform.basis.z * 0.6 + p.camera.global_transform.basis.x * 0.1 - p.camera.global_transform.basis.y * 0.12
+	var cx := shooter.camera.global_transform if shooter.is_local else Transform3D(Basis.from_euler(Vector3(shooter.head.rotation.x, shooter.rotation.y, 0)), shooter.global_position + Vector3(0, 1.55, 0))
+	var a := cx.origin - cx.basis.z * 0.6 + cx.basis.x * 0.1 - cx.basis.y * 0.12
 	var b := global_position - global_transform.basis.z * -0.4
 	var d := b - a
 	var ln := d.length()

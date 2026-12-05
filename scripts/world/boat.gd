@@ -390,7 +390,7 @@ func _build_cabin() -> void:
 	_add_mesh(wk.commit(), _std_mat(0.5, 0.1), "Wheel", _wheel)
 	_metal.rod(Vector3(0, DECK_Y + 1.3, console_z + 0.1), Vector3(0, DECK_Y + 1.3, console_z + 0.42), 0.03, 0.03, Color(0.5, 0.5, 0.5), 6)
 	Interactable.make(self, Vector3(1.4, 1.4, 0.9), Vector3(0, DECK_Y + 1.2, BOW_Z + 1.4), "",
-		world.helm_use, world.helm_prompt, "Helm")
+		world.helm_use, world.helm_prompt, "Helm").key = "helm"
 	# Captain's chair.
 	_metal.cylinder(0.05, 0.05, 0.6, _xf(Vector3(0, DECK_Y + 0.3, -8.7)), Color(0.4, 0.4, 0.42), 6)
 	_paint.box(Vector3(0.55, 0.1, 0.5), _xf(Vector3(0, DECK_Y + 0.62, -8.7)), Color(0.45, 0.12, 0.1))
@@ -401,6 +401,9 @@ func _build_cabin() -> void:
 	_build_terminal_computer(tx)
 	Interactable.make(self, Vector3(1.0, 1.3, 1.5), Vector3(-CABIN_HALF_W + 0.8, DECK_Y + 1.1, -7.5), "E: Use ship terminal",
 		world.open_terminal, Callable(), "Ship terminal")
+	var term := get_child(get_child_count() - 1) as Interactable
+	term.key = "terminal"
+	term.local_only = true
 	# Chart table + quota board.
 	var chx := CABIN_HALF_W - 0.55
 	_paint.box(Vector3(0.9, 0.95, 1.3), _xf(Vector3(chx, DECK_Y + 0.47, -7.5)), Color(0.45, 0.32, 0.2))
@@ -505,7 +508,7 @@ func _build_deck_props() -> void:
 	for i in 6:
 		_paint.rod(crate + Vector3(-0.35 + i * 0.14, 0.1, -0.1), crate + Vector3(-0.3 + i * 0.14, 0.34, 0.1), 0.03, 0.03, Color(0.85, 0.1, 0.08), 6)
 	Interactable.make(self, Vector3(1.1, 0.9, 0.9), crate + Vector3(0, 0.1, 0), "",
-		world.take_flare, world.flare_prompt, "Flare crate")
+		world.take_flare, world.flare_prompt, "Flare crate").key = "flares"
 
 	# Life rings on the wheelhouse back wall.
 	var stripes := [Color(1.0, 0.45, 0.1), Color(0.95, 0.95, 0.95)]
@@ -662,6 +665,22 @@ func cargo_add(it: Item) -> void:
 	if idx == -1:
 		_add_cargo_layer(int(_cargo_slots.size() / 72.0))
 		idx = _cargo_items.find(null)
+	_cargo_items[idx] = it
+	var p: Vector3 = _cargo_slots[idx]
+	it.stow_into(self, cargo_root, p + Vector3(0, it.size.y * 0.5 + 0.02, 0))
+
+
+func slot_of(it: Item) -> int:
+	return _cargo_items.find(it)
+
+
+## Co-op client: the host put `it` in cargo slot `idx`.
+func cargo_put(it: Item, idx: int) -> void:
+	while idx >= _cargo_items.size():
+		_add_cargo_layer(int(_cargo_slots.size() / 72.0))
+	if _cargo_items[idx] == it:
+		return
+	it.detach()
 	_cargo_items[idx] = it
 	var p: Vector3 = _cargo_slots[idx]
 	it.stow_into(self, cargo_root, p + Vector3(0, it.size.y * 0.5 + 0.02, 0))

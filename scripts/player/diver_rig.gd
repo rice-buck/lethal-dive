@@ -28,6 +28,8 @@ var body_pivot: Node3D
 var _hips: Array = []    # [thigh pivot, knee pivot, ankle] x2
 var _fins: Array = []
 var _mat: StandardMaterial3D
+var _torso: MeshInstance3D
+var third_person := false
 
 var _stroke := 0.0
 var _kick := 0.0
@@ -228,6 +230,7 @@ func _build_body() -> void:
 	# waist, legs and fins instead of a chest filling the screen). A full third-person body for other
 	# players comes with co-op.
 	var torso := MeshInstance3D.new()
+	_torso = torso
 	torso.mesh = k.commit()
 	torso.material_override = _mat
 	torso.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
@@ -286,6 +289,32 @@ func hold_point(two_handed: bool) -> Node3D:
 
 func reach() -> void:
 	_reach_t = 0.28
+
+
+func is_reaching() -> bool:
+	return _reach_t > 0.0
+
+
+## Another player's diver, seen from outside: full torso and a hooded head with a dive mask.
+func make_third_person() -> void:
+	third_person = true
+	_torso.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	var hk := MeshKit.new()
+	# Neoprene hood.
+	hk.sphere(0.135, Transform3D(Basis().scaled(Vector3(0.95, 1.08, 1.0)), Vector3(0, 0.02, 0.02)), SUIT_DARK, 6, 14)
+	# Mask: dark glass in a yellow frame, strap round the back.
+	hk.box(Vector3(0.19, 0.085, 0.05), Transform3D(Basis(), Vector3(0, 0.035, -0.12)), ACCENT)
+	hk.box(Vector3(0.165, 0.065, 0.03), Transform3D(Basis(), Vector3(0, 0.035, -0.145)), Color(0.08, 0.14, 0.18))
+	hk.cylinder(0.14, 0.14, 0.02, Transform3D(Basis().scaled(Vector3(1.0, 1.0, 1.05)), Vector3(0, 0.04, 0.015)), Color(0.1, 0.1, 0.1), 14)
+	# Regulator in the mouth, hose to the tank.
+	hk.cylinder(0.03, 0.026, 0.06, Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(0, -0.05, -0.14)), Color(0.12, 0.12, 0.13), 8)
+	hk.rod(Vector3(0.03, -0.05, -0.12), Vector3(0.13, -0.12, 0.08), 0.012, 0.012, Color(0.1, 0.1, 0.1), 5)
+	var head_mi := MeshInstance3D.new()
+	head_mi.mesh = hk.commit()
+	head_mi.material_override = _mat
+	player.head.add_child(head_mi)
+	for n in arms_root.find_children("*", "MeshInstance3D", true, false):
+		(n as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 
 
 func add_look_lag(rel: Vector2) -> void:
@@ -361,7 +390,7 @@ func _process(delta: float) -> void:
 	if swimming:
 		_kick += delta * lerpf(2.5, 9.0, clampf(speed / 5.0, 0.0, 1.0))
 		legs = Vector2(sin(_kick) * 0.35, 0.25 + 0.2 * sin(_kick + 1.2))
-	elif player.is_on_floor() and Vector2(vel.x, vel.z).length() > 0.4:
+	elif player.on_floor() and Vector2(vel.x, vel.z).length() > 0.4:
 		_walk += delta * Vector2(vel.x, vel.z).length() * 2.0
 		legs = Vector2(sin(_walk) * 0.45, maxf(-sin(_walk), 0.0) * 0.6)
 	else:
@@ -439,6 +468,10 @@ func _blend_pose(a: Array, b: Array, t: float) -> Array:
 
 
 func _update_gadgets(delta: float) -> void:
+	if third_person:
+		# Other divers' watch screens aren't worth rendering; their arm just stays down.
+		_watch_view.visible = false
+		return
 	_watch_t = move_toward(_watch_t, 1.0 if (want_watch or force_watch) else 0.0, delta * 5.0)
 	_place_view(_watch_view, _watch_vp, _l_shoulder, _watch_t,
 		Transform3D(Basis.from_euler(Vector3(0.3, 0.32, 0.1)), Vector3(-0.03, -0.075, -0.3)),

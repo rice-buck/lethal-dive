@@ -24,9 +24,20 @@
 - Quota grows each cycle: `next = current × 1.3 + 60` (±random), rounded to $5.
 - Leave the shore without meeting quota → fired (game over).
 
-## Death (solo)
-- Lose everything carried + everything in the bell from that dive. Earlier cargo is safe.
-- The dive is used up. Respawn on the boat.
+## Death
+- Solo: lose everything carried + everything in the bell from that dive. Earlier cargo is safe.
+  The dive is used up. Respawn on the boat.
+- Co-op (like Lethal Company): you drop what you carried where you died, spectate a living crewmate,
+  and wake up on deck when the bell surfaces. Anyone not inside the bell when it surfaces dies.
+  Whole crew dead = the bell's loot is lost and the dive is used up.
+
+## Co-op (Phase 8)
+- Up to 4 divers, Mac + Windows together. Host + join over IP, or Steam lobbies/invites.
+- One shared wallet and quota. Quota +45% per extra diver; +30% scrap per extra diver; from 3 divers
+  one extra olm and one extra haunted diver.
+- Join only while the bell is on deck. The bell waits for everyone to finish loading a new site.
+- Proximity voice chat, open mic by default, push-to-talk option. Not muffled underwater yet (later).
+  Dead divers hear each other, not the living.
 
 ## Player
 - Starter tank: 5 min. Shop tanks: 7.5 min, 9.5 min (Phase 5).

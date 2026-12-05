@@ -13,10 +13,10 @@ Each phase ends with something playable for feedback.
 | 5. Shop & equipment | Terminal store (BUY + confirm), drone delivery + supply crate on the pad, tanks (7.5/9.5 min), flippers (+20%), headlamps (F, battery), spear gun (reel scrap, hurt shark, scare morays), spears + flares for sale | ✅ built |
 | 6. Shipwreck + haunted diver | Sunken steamer with 14 rooms on 4 levels (holds, engine room, cabins, galley, mess, captain's cabin, radio room, bridge), doors/hatches/hull breach, debris field, rust shader, 3 wreck-only scrap items; haunted diver (breathing + bubbles, wander/investigate/hunt/aim/search, slow reload, shoots out of openings, never leaves the ship, 3 spears banish him); terminal ROUTE + SITES, helm sails to the chosen site | ✅ built |
 | 7. The Blue Hole | Cave map generated per visit (~230 chambers, mostly small, down to ~128 m, squeezes/rifts/crawls/chimneys/the Abyss shaft, loops + dead ends), formations, crystal + glowworm grottos, air bells, old guidelines + skeletons, passage collapses that never cut you off, loose stalactites; olm (blind, hunts by sound, hold breath with Q, too big for tight passages), anglerfish (lure mimics scrap); guideline reel; 5 cave scrap items; scrap now shows drifting motes instead of a glow | ✅ built |
-| 8. The depths + octopus | Dark open map, octopus camouflage/ambush/grab, light as the counter | |
-| 9. Travel & balance | Map selection at the helm with travel costs, quota scaling, full-run tuning | |
-| 10. Horror polish | Audio (most important), real models, menus, saving | |
-| 11. Co-op (optional) | Networking, proximity voice | |
+| 8. Co-op | Up to 4 divers, Mac + Windows together: host/join over IP (LAN or port-forwarded) or Steam lobbies (with the GodotSteam add-on); host-authoritative items/bell/monsters/money; every diver visible with name tags; proximity voice chat (ADPCM, open mic or push-to-talk; dead talk to the dead); Lethal Company death rules + spectating; quota/scrap/monster scaling by crew size; late joining while the bell is on deck | ✅ built |
+| 9. The depths + octopus | Dark open map, octopus camouflage/ambush/grab, light as the counter | |
+| 10. Travel & balance | Map selection at the helm with travel costs, full-run tuning | |
+| 11. Horror polish | Audio (most important), real models, menus, saving, underwater-muffled voices | |
 
 | 4c. HUD & gear | Watch (V) + scanner tablet (Q), stamina, no health/air bars, retro ship/bell screens + typed terminal, moray redesign, GPU fish schools, treading-water arms | ✅ built |
 
@@ -40,6 +40,30 @@ Each phase ends with something playable for feedback.
 - Collapses really block now: the passage is filled with solid rock in the distance field (thick plug whose rim
   is checked buried in rock all round), chunks re-meshed on worker threads; tested with a flood fill. Plugs are
   undone between dives.
+
+## Phase 8: co-op
+- Main menu → Co-op: your name, Host (IP), Host on Steam, Join by address, voice mode, mic on/off.
+- The host runs the game; clients ask for actions (pick up, drop, use, levers, buy, sell, route) and
+  the host carries them out and tells everyone. Each player moves their own diver.
+- Items and monsters are rebuilt on every machine from the host's seeds, so they look identical.
+- Dive sites are generated locally from the shared seed; the bell waits until every diver has
+  finished building the site ("Waiting for X to come aboard").
+- Death: drop your carried items where you died, spectate a living crewmate, wake up on deck when
+  the bell surfaces. Whole crew dead = bell loot lost. Anyone not in the bell when it surfaces dies.
+- Quota +45% per extra diver (set when the cycle starts, follows joins/leaves until the first dive
+  or sale); +30% scrap per extra diver; 3+ divers add one olm and one haunted diver.
+- Proximity voice: 16 kHz mono, 4:1 ADPCM (~8 kB/s while talking), 40 m range, not muffled yet.
+- Steam: lobby + invites + "Join Game", messages over Steam's relay (no ports), test app 480 until
+  there's a real Steam page. Needs the GodotSteam add-on; the game runs fine without it.
+- Tests: `tests/net_test.tscn` runs a host and a client against each other (reef dive, shop + crate,
+  shipwreck dive, death + spectating); `tests/voice_test.tscn` checks the voice codec.
+
+## Feedback wanted after Phase 8
+- Does it run on both machines together (Mac + PC on the same Wi-Fi is the easiest first test)?
+- Do other divers move smoothly? Any items that end up in different places on two screens?
+- Voice: loud enough, quiet enough at a distance, any crackle?
+- Quota scaling: does a crew of 2/3/4 feel as tight as solo?
+- Steam (if you add the add-on): does hosting/inviting work? This part couldn't be tested here.
 
 ## Phase 7c
 - Bell lands on a level pad in the Entrance Cavern (no rock or old lines through its floor).

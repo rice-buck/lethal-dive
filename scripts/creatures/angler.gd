@@ -38,9 +38,13 @@ var _t := 0.0
 var _strike_hit := false
 var _lunge := Vector3(0, 0, -1.9)
 var _rng := RandomNumberGenerator.new()
+# co-op
+var _tp: Player = null
+var _spawn_args: Array = []
 
 
 func setup(w: World, s: CaveSite, body_pos: Vector3, facing: Vector3) -> void:
+	_spawn_args = [body_pos, facing]
 	world = w
 	site = s
 	home = body_pos
@@ -95,7 +99,7 @@ func _build_fish() -> void:
 		var a := lerpf(-1.15, 1.15, (float(t) + r.randf_range(-0.3, 0.3)) / 9.0)
 		var rim := Vector3(sin(a) * 0.6, 0.0, -0.6 + (1.0 - cos(a)) * 0.35)
 		# A few long fangs among shorter ones, set at odd angles.
-		var l := (0.12 + 0.3 * pow(1.0 - absf(a) / 1.2, 1.5)) * (r.randf_range(1.3, 1.7) if t % 3 == 1 else r.randf_range(0.5, 0.9))
+		var l := (0.12 + 0.3 * pow(maxf(1.0 - absf(a) / 1.2, 0.0), 1.5)) * (r.randf_range(1.3, 1.7) if t % 3 == 1 else r.randf_range(0.5, 0.9))
 		var tilt := Vector3(r.randf_range(-0.25, 0.25), -1.0, r.randf_range(0.2, 0.55)).normalized()
 		_fang(k, rim, tilt, l, tooth)
 	# Eyes: small, dull, set high and back on the head.
@@ -120,7 +124,7 @@ func _build_fish() -> void:
 	for t in 12:
 		var a2 := lerpf(-1.25, 1.25, (float(t) + r.randf_range(-0.3, 0.3)) / 11.0)
 		var rim2 := Vector3(sin(a2) * 0.78, 0.04 + (1.0 - absf(a2) / 1.3) * 0.1, -1.0 + (1.0 - cos(a2)) * 0.55)
-		var l2 := (0.14 + 0.36 * pow(1.0 - absf(a2) / 1.3, 1.3)) * (r.randf_range(1.25, 1.6) if t % 3 == 0 else r.randf_range(0.5, 0.95))
+		var l2 := (0.14 + 0.36 * pow(maxf(1.0 - absf(a2) / 1.3, 0.0), 1.3)) * (r.randf_range(1.25, 1.6) if t % 3 == 0 else r.randf_range(0.5, 0.95))
 		var tilt2 := Vector3(r.randf_range(-0.3, 0.3), 1.0, r.randf_range(0.1, 0.5)).normalized()
 		_fang(kj, rim2, tilt2, l2, tooth)
 	var jm := MeshInstance3D.new()
@@ -368,7 +372,7 @@ func _prompt(_p: Node = null) -> String:
 
 func _on_grab(_p: Node = null) -> void:
 	if state == S.IDLE:
-		_strike()
+		_strike(_p as Player)
 
 
 func show_scan(seconds: float) -> void:
@@ -398,44 +402,50 @@ func _process(delta: float) -> void:
 		_tag_t -= delta
 		if _tag_t <= 0.0:
 			_tag.visible = false
-	var p := world.player
+	var host := Net.is_host()
+	if host:
+		_tp = CreatureNet.pick_target(self, _tp, world, CreatureNet.in_water)
+	var p := _tp if _tp != null else world.player
 	var pp := p.global_position + Vector3(0, 0.9, 0)
 	var lit := state == S.IDLE or state == S.TELEGRAPH
 	match state:
 		S.IDLE:
 			_jaw.rotation.x = lerpf(_jaw.rotation.x, JAW_IDLE + sin(_t * 0.7) * 0.04, delta * 2.0)
 			var to := pp - _mouth()
-			if Dev.monsters and not p.dead and p.head_under and to.length() < Balance.ANGLER_STRIKE_RANGE and to.normalized().dot(face) > 0.1:
+			if host and Dev.monsters and not p.dead and p.head_under and to.length() < Balance.ANGLER_STRIKE_RANGE and to.normalized().dot(face) > 0.1:
 				_enter(S.TELEGRAPH)
-				Sfx.play_at("angler_creak", world, _mouth(), -4.0, _rng.randf_range(0.9, 1.1), 15.0)
 		S.TELEGRAPH:
 			_jaw.rotation.x = lerpf(_jaw.rotation.x, JAW_WIDE * 0.6, delta * 3.0)
-			if _state_t >= Balance.ANGLER_TELEGRAPH:
-				_strike()
+			if host and _state_t >= Balance.ANGLER_TELEGRAPH:
+				_strike(p)
 		S.STRIKE:
 			var k := clampf(_state_t / 0.22, 0.0, 1.0)
 			# Gape wide on the way in, snap shut at the end.
 			_jaw.rotation.x = lerpf(JAW_WIDE, JAW_SHUT, smoothstep(0.55, 1.0, k)) if k > 0.3 else lerpf(JAW_WIDE * 0.6, JAW_WIDE, k / 0.3)
 			_fish.position = _lunge * sin(k * PI * 0.5)
-			if not _strike_hit and k > 0.5 and _mouth().distance_to(pp) < 1.4 and not p.dead:
-				_strike_hit = true
-				p.take_hit(Balance.ANGLER_BITE_DAMAGE, "Eaten by an anglerfish", _mouth())
-				Sfx.play_at("chomp", world, pp, 8.0, 0.6)
-			if _state_t > 0.35:
-				Sfx.play_at("chomp", world, _mouth(), 2.0, 0.9)
+			if host and not _strike_hit and k > 0.5:
+				# Anyone in its jaws when they close gets it.
+				for pl in (world.coop.all_players() if world.coop != null else [p]):
+					var q := pl as Player
+					var qp := q.global_position + Vector3(0, 0.9, 0)
+					if not q.dead and _mouth().distance_to(qp) < 1.4:
+						_strike_hit = true
+						q.take_hit(Balance.ANGLER_BITE_DAMAGE, "Eaten by an anglerfish", _mouth())
+						Sfx.play_at("chomp", world, qp, 8.0, 0.6)
+			if host and _state_t > 0.35:
 				_enter(S.RETURN)
 		S.RETURN:
 			var k2 := clampf(_state_t / 0.9, 0.0, 1.0)
 			_fish.position = _lunge * (1.0 - k2)
 			_jaw.rotation.x = lerpf(JAW_SHUT, JAW_IDLE, k2)
-			if k2 >= 1.0:
+			if host and k2 >= 1.0:
 				_enter(S.COOLDOWN)
 		S.COOLDOWN:
-			if _state_t > Balance.ANGLER_COOLDOWN:
+			if host and _state_t > Balance.ANGLER_COOLDOWN:
 				_enter(S.IDLE)
 		S.HIDDEN:
 			_fish.position = _fish.position.lerp(Vector3(0, 0, 1.4), delta * 2.0)
-			if _state_t > 30.0:
+			if host and _state_t > 30.0:
 				_fish.position = Vector3.ZERO
 				_enter(S.IDLE)
 		S.DEAD:
@@ -463,9 +473,11 @@ func _process(delta: float) -> void:
 	_update_rod()
 
 
-func _strike() -> void:
+func _strike(who: Player = null) -> void:
 	# Lunge at where you are right now (it can reach about 3 m out of its hole).
-	var pp := world.player.global_position + Vector3(0, 0.9, 0)
+	if who == null:
+		who = _tp if _tp != null else world.player
+	var pp := who.global_position + Vector3(0, 0.9, 0)
 	var rest_mouth := Vector3(0, 0, -0.95)
 	_lunge = (to_local(pp) - rest_mouth).limit_length(3.0)
 	if _lunge.z > 0.0:
@@ -478,6 +490,17 @@ func _strike() -> void:
 func _enter(s: S) -> void:
 	state = s
 	_state_t = 0.0
+	match s:
+		S.TELEGRAPH:
+			Sfx.play_at("angler_creak", world, _mouth(), -4.0, _rng.randf_range(0.9, 1.1), 15.0)
+		S.STRIKE:
+			_strike_hit = false
+		S.RETURN:
+			Sfx.play_at("chomp", world, _mouth(), 2.0, 0.9)
+		S.HIDDEN:
+			_fish.position = Vector3.ZERO
+		S.DEAD:
+			remove_from_group("fake_scrap")
 
 
 ## The rod: from the top of the head, arching up and out, then down to the lure.
@@ -510,6 +533,8 @@ func on_speared(_dmg: float, _dir: Vector3) -> void:
 		return
 	hits += 1
 	Sfx.play_at("angler_creak", world, global_position, 4.0, 1.6)
+	if world.coop != null:
+		world.coop.creature_event(self, "hurt", [])
 	if hits >= Balance.ANGLER_HITS:
 		_enter(S.DEAD)
 		remove_from_group("fake_scrap")
@@ -531,3 +556,36 @@ func get_inspect_text() -> String:
 
 func is_dead() -> bool:
 	return state == S.DEAD
+
+
+# ------------------------------------------------------------------ co-op
+# The host decides when it strikes; every machine plays the same strike from the state.
+
+func net_spawn_args() -> Array:
+	return _spawn_args
+
+
+func net_build(w: World, s: Location, a: Array) -> void:
+	setup(w, s as CaveSite, a[0], a[1])
+	(s as CaveSite).anglers.append(self)
+
+
+func on_cid(cid: int) -> void:
+	_interact.key = "lure:%d" % cid
+
+
+func net_state() -> Array:
+	return [int(state), _lunge, hits]
+
+
+func net_apply(a: Array) -> void:
+	_lunge = a[1]
+	hits = int(a[2])
+	var st := int(a[0]) as S
+	if st != state:
+		_enter(st)
+
+
+func net_event(ev: String, _args: Array) -> void:
+	if ev == "hurt":
+		Sfx.play_at("angler_creak", world, global_position, 4.0, 1.6)

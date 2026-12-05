@@ -38,6 +38,11 @@ var _bit := false
 var _stun := 0.0               # speared: hides and won't come out
 var _t := 0.0
 var _rng := RandomNumberGenerator.new()
+# co-op
+var _tp: Player = null
+var _gape := 0.0
+var _net_head := Vector3.ZERO
+var _net_has := false
 
 
 func setup(w: World, mouth: Vector3, outward: Vector3, rng_seed: int) -> void:
@@ -203,7 +208,11 @@ func _build() -> void:
 func _process(delta: float) -> void:
 	if world == null or world.player == null:
 		return
-	var p := world.player
+	if Net.is_client():
+		_net_puppet(delta)
+		return
+	_tp = CreatureNet.pick_target(self, _tp, world, CreatureNet.in_water)
+	var p := _tp
 	var target := p.global_position + Vector3(0, 1.0, 0)
 	var dist := den_mouth.distance_to(target)
 	if dist > 70.0 and state == S.HIDDEN:
@@ -262,6 +271,8 @@ func _process(delta: float) -> void:
 			if not _bit and valid and head.distance_to(target) < Balance.EEL_BITE_DISTANCE:
 				_bit = true
 				Sfx.play_at("bite", world, head, 0.0, 1.2)
+				if world.coop != null:
+					world.coop.creature_event(self, "bite", [head])
 				p.take_hit(Balance.EEL_BITE_DAMAGE, "Bitten by a moray eel", den_mouth)
 			if not valid or dist > reach() + 1.2:
 				_away_t += delta
@@ -283,6 +294,7 @@ func _process(delta: float) -> void:
 	var want_out := clampf(den_mouth.distance_to(head) * 1.12 + 0.25, 0.3, reach() + 0.6)
 	_out_len = move_toward(_out_len, want_out, delta * 14.0)
 	_solve_chain()
+	_gape = gape
 	_update_visual(gape, delta)
 
 
@@ -360,7 +372,8 @@ func _update_visual(gape: float, delta: float, snap: bool = false) -> void:
 	var h: Vector3 = _chain[0]
 	var hdir := h - _body_point(0.35)
 	if state == S.WATCH or state == S.CHASE:
-		hdir = hdir.normalized().lerp(((world.player.global_position + Vector3(0, 1.0, 0)) - h).normalized(), 0.35)
+		var look_at_p := _tp if _tp != null and is_instance_valid(_tp) else world.player
+		hdir = hdir.normalized().lerp(((look_at_p.global_position + Vector3(0, 1.0, 0)) - h).normalized(), 0.35)
 	if hdir.length() < 0.001 or absf(hdir.normalized().dot(Vector3.UP)) > 0.98:
 		hdir = den_dir
 	var want := Basis.looking_at(hdir.normalized(), Vector3.UP)
@@ -409,6 +422,8 @@ func spear_test(a: Vector3, b: Vector3) -> bool:
 
 
 func on_speared(_dmg: float, _dir: Vector3) -> void:
+	if world.coop != null:
+		world.coop.creature_event(self, "speared", [])
 	_stun = Balance.EEL_STUN_TIME
 	_anger = 0.0
 	Sfx.play_at("eel_hiss", world, den_mouth, 4.0, 0.7)
@@ -428,3 +443,43 @@ func threat_to(p: Player) -> float:
 
 func get_inspect_text() -> String:
 	return "Eel — %s (%.1fs)  anger %.2f  cooldown %.1f  out %.1f m  reach %.1f m" % [S.keys()[state], _state_t, _anger, _cool, _out_len, reach()]
+
+
+# ------------------------------------------------------------------ co-op
+# Morays are built with the reef on every machine; the host's copy thinks, the others follow.
+
+func net_state() -> Array:
+	return [_chain[0], _out_len, int(state), _gape, _stun]
+
+
+func net_apply(a: Array) -> void:
+	_net_head = a[0]
+	_out_len = float(a[1])
+	var st := int(a[2]) as S
+	if st != state:
+		_enter(st)
+	_gape = float(a[3])
+	_stun = float(a[4])
+	if not _net_has:
+		_net_has = true
+		_chain[0] = _net_head
+
+
+func net_event(ev: String, args: Array) -> void:
+	match ev:
+		"bite":
+			Sfx.play_at("bite", world, args[0], 0.0, 1.2)
+		"speared":
+			Sfx.play_at("eel_hiss", world, den_mouth, 4.0, 0.7)
+
+
+func _net_puppet(delta: float) -> void:
+	if world.player.global_position.distance_to(den_mouth) > 70.0 and state == S.HIDDEN:
+		return
+	_t += delta
+	_state_t += delta
+	if _net_has:
+		var h: Vector3 = _chain[0]
+		_chain[0] = h.lerp(_net_head, clampf(delta * 14.0, 0.0, 1.0)) if h.distance_to(_net_head) < 4.0 else _net_head
+	_solve_chain()
+	_update_visual(_gape, delta)

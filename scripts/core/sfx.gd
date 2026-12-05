@@ -58,13 +58,16 @@ static func play_at(id: String, parent: Node, pos: Vector3, volume_db: float = 0
 
 ## Muffles everything while the camera is underwater.
 static func set_underwater(on: bool) -> void:
+	# The game's sounds run through the bus named "Master" (Voice renames the real output "Out"
+	# so crew voices can skip this filter).
+	var bus := maxi(AudioServer.get_bus_index("Master"), 0)
 	if _lowpass_idx == -1:
 		var lp := AudioEffectLowPassFilter.new()
 		lp.cutoff_hz = 1100.0
 		lp.resonance = 0.6
-		AudioServer.add_bus_effect(0, lp)
-		_lowpass_idx = AudioServer.get_bus_effect_count(0) - 1
-	AudioServer.set_bus_effect_enabled(0, _lowpass_idx, on)
+		AudioServer.add_bus_effect(bus, lp)
+		_lowpass_idx = AudioServer.get_bus_effect_count(bus) - 1
+	AudioServer.set_bus_effect_enabled(bus, _lowpass_idx, on)
 
 
 # ------------------------------------------------------------------ synthesis

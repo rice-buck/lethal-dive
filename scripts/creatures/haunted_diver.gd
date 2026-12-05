@@ -77,9 +77,18 @@ var _light: OmniLight3D
 var _bubbles: GPUParticles3D
 var _breath: AudioStreamPlayer3D
 var _debug: Label3D
+# co-op
+var _tp: Player = null
+var _look_body := Vector3.ZERO      # who he's facing / looking at (host: his target; clients: from the host)
+var _look_eye := Vector3.ZERO
+var _puppet := false
+var _net_pos := Vector3.ZERO
+var _net_yaw := 0.0
+var _net_has := false
 
 
 func setup(w: World, s: Location, wr: Wreck, terr: Vector2 = Vector2(-1e9, 1e9), idx := 0) -> void:
+	_puppet = Net.is_client()
 	world = w
 	site = s
 	wreck = wr
@@ -384,13 +393,19 @@ func _physics_process(delta: float) -> void:
 	_t += delta
 	_state_t += delta
 	_grace = maxf(_grace - delta, 0.0)
+	if _puppet:
+		_net_puppet(delta)
+		return
 	_grab_cd = maxf(_grab_cd - delta, 0.0)
 	if not _loaded:
 		_reload_t -= delta
 		if _reload_t <= 0.0:
 			_loaded = true
 			Sfx.play_at("spear_reload", world, global_position, -2.0, 0.7, 25.0)
-	var p := world.player
+	_tp = CreatureNet.pick_target(self, _tp, world, _can_target)
+	var p := _tp
+	_look_body = p.global_position
+	_look_eye = p.camera.global_position if p.is_local else p.global_position + Vector3(0, 1.55, 0)
 	_perceive(p, delta)
 	match state:
 		S.WANDER:
@@ -422,7 +437,7 @@ func _physics_process(delta: float) -> void:
 
 
 func _can_target(p: Player) -> bool:
-	return Dev.monsters and not p.dead and not p.in_air_pocket and p.head_under and state != S.BANISHED
+	return p != null and Dev.monsters and not p.dead and not p.in_air_pocket and p.head_under and state != S.BANISHED
 
 
 func _head_pos() -> Vector3:
@@ -434,7 +449,7 @@ func _perceive(p: Player, delta: float) -> void:
 	if not _can_target(p) or _grace > 0.0:
 		_seen_t += delta
 		return
-	var eye := p.camera.global_position
+	var eye := p.camera.global_position if p.is_local else p.global_position + Vector3(0, 1.55, 0)
 	var to := eye - _head_pos()
 	var dist := to.length()
 	var sight := Balance.DIVER_SIGHT_LAMP if p.lamp_on else Balance.DIVER_SIGHT
@@ -482,7 +497,7 @@ func _enter(s: S) -> void:
 			_search_left = Balance.DIVER_SEARCH_TIME
 			_go_near(_last_seen)
 		S.AIM:
-			_aim_point = _lead_point(world.player)
+			_aim_point = _lead_point(_tp if _tp != null else world.player)
 			Sfx.play_at("diver_aim", world, _head_pos(), 3.0, 1.0, 32.0)
 		S.STAGGER:
 			_path.clear()
@@ -519,6 +534,8 @@ func _do_hunt(p: Player, delta: float) -> void:
 		_grab_cd = 1.6
 		_strike_t = 0.4
 		Sfx.play_at("diver_strike", world, p.global_position, 4.0, _rng.randf_range(0.85, 1.0))
+		if world.coop != null:
+			world.coop.creature_event(self, "strike", [p.global_position])
 		p.take_hit(Balance.DIVER_GRAB_DAMAGE, "Clubbed by the drowned diver", global_position)
 	if _sees:
 		if _loaded and dist < Balance.DIVER_SHOOT_RANGE and dist > 2.2 and _state_t > 0.35:
@@ -549,7 +566,7 @@ func _do_hunt(p: Player, delta: float) -> void:
 
 ## Where to shoot: your head, plus part of where you're swimming to by the time the spear gets there.
 func _lead_point(p: Player) -> Vector3:
-	var eye := p.camera.global_position - Vector3(0, 0.25, 0)
+	var eye := (p.camera.global_position if p.is_local else p.global_position + Vector3(0, 1.55, 0)) - Vector3(0, 0.25, 0)
 	var tof := eye.distance_to(_head_pos()) / Balance.DIVER_SPEAR_SPEED
 	return eye + p.velocity * tof * Balance.DIVER_LEAD
 
@@ -575,6 +592,8 @@ func _fire() -> void:
 	world.add_child(sp)
 	sp.launch(world, self, muzzle, dir)
 	Sfx.play_at("diver_fire", world, muzzle, 4.0, 0.8, 38.0)
+	if world.coop != null:
+		world.coop.creature_event(self, "fire", [muzzle, dir])
 	_loaded = false
 	_reload_t = Balance.DIVER_RELOAD
 	_twitch = 0.6
@@ -687,6 +706,8 @@ func on_speared(_dmg: float, dir: Vector3) -> void:
 		return
 	hits += 1
 	Sfx.play_at("shark_hurt", world, global_position, 0.0, 0.55)
+	if world.coop != null:
+		world.coop.creature_event(self, "hurt", [])
 	_bubbles.restart()
 	_twitch = 1.0
 	if hits >= Balance.DIVER_HITS_TO_BANISH:
@@ -702,7 +723,11 @@ func on_speared(_dmg: float, dir: Vector3) -> void:
 
 func _banish() -> void:
 	Sfx.play_at("diver_banish", world, _head_pos(), 4.0, 1.0, 40.0)
-	GameState.toast("The diver comes apart in a cloud of silt and bubbles...", 3.0)
+	if world.coop != null and Net.is_host():
+		world.coop.creature_event(self, "banish", [])
+		world.coop.announce("A diver comes apart in a cloud of silt and bubbles...", 3.0)
+	elif Net.is_host():
+		GameState.toast("The diver comes apart in a cloud of silt and bubbles...", 3.0)
 	_breath.stop()
 	collision_layer = 0
 	for c in get_children():
@@ -753,9 +778,9 @@ func _animate(delta: float) -> void:
 	var hsp := Vector2(_vel.x, _vel.z).length()
 	var vert := absf(_vel.y) / maxf(speed, 0.001)
 	# Yaw: face where he's going, or you when he's after you.
-	if state != S.AIM and state != S.NOTICE:
+	if state != S.AIM and state != S.NOTICE and not _puppet:
 		if (state == S.HUNT or state == S.STAGGER) and _sees:
-			_face(world.player.global_position, delta * 4.0)
+			_face(_look_body, delta * 4.0)
 		elif _move_dir.length() > 0.1 and Vector2(_move_dir.x, _move_dir.z).length() > 0.2:
 			_face(global_position + _move_dir, delta * 3.0)
 	rotation = Vector3(0, _yaw, 0)
@@ -786,7 +811,7 @@ func _animate(delta: float) -> void:
 	var want_pitch := -0.1
 	var looking_at_you := (state in [S.NOTICE, S.HUNT, S.AIM, S.STAGGER]) and _sees
 	if looking_at_you:
-		var lp := _body.global_transform.affine_inverse() * world.player.camera.global_position
+		var lp := _body.global_transform.affine_inverse() * _look_eye
 		var lh := lp - _head.position
 		want_yaw = clampf(atan2(-lh.x, -lh.z), -1.2, 1.2)
 		want_pitch = clampf(atan2(lh.y, Vector2(lh.x, lh.z).length()), -0.8, 0.8)
@@ -956,3 +981,83 @@ func is_loaded() -> bool:
 
 func is_swimming() -> bool:
 	return _swim_w > 0.5
+
+
+# ------------------------------------------------------------------ co-op
+
+func net_spawn_args() -> Array:
+	return [territory, index]
+
+
+func net_build(w: World, s: Location, a: Array) -> void:
+	setup(w, s, (s as WreckSite).wreck, a[0], int(a[1]))
+	if s is WreckSite:
+		(s as WreckSite).divers.append(self)
+
+
+func net_state() -> Array:
+	return [global_position, _yaw, int(state), _sees, _loaded, _aim_point, _look_body, _look_eye, _move_dir]
+
+
+func net_apply(a: Array) -> void:
+	_net_pos = a[0]
+	_net_yaw = float(a[1])
+	var st := int(a[2]) as S
+	if st != state:
+		var was := state
+		state = st
+		_state_t = 0.0
+		if st == S.NOTICE and was != S.HUNT and was != S.AIM:
+			_twitch = 1.0
+			Sfx.play_at("diver_spot", world, _head_pos(), 6.0, _rng.randf_range(0.9, 1.05), 45.0)
+		elif st == S.AIM:
+			Sfx.play_at("diver_aim", world, _head_pos(), 3.0, 1.0, 32.0)
+	_sees = bool(a[3])
+	var loaded := bool(a[4])
+	if loaded and not _loaded:
+		Sfx.play_at("spear_reload", world, global_position, -2.0, 0.7, 25.0)
+	_loaded = loaded
+	_aim_point = a[5]
+	_look_body = a[6]
+	_look_eye = a[7]
+	_move_dir = a[8]
+	if not _net_has:
+		_net_has = true
+		global_position = _net_pos
+		_prev_pos = _net_pos
+		_yaw = _net_yaw
+
+
+func net_event(ev: String, args: Array) -> void:
+	match ev:
+		"fire":
+			var sp := DiverSpear.new()
+			sp.cosmetic = true
+			world.add_child(sp)
+			sp.launch(world, self, args[0], args[1])
+			Sfx.play_at("diver_fire", world, args[0], 4.0, 0.8, 38.0)
+			_twitch = 0.6
+		"hurt":
+			Sfx.play_at("shark_hurt", world, global_position, 0.0, 0.55)
+			_bubbles.restart()
+			_twitch = 1.0
+		"strike":
+			_strike_t = 0.4
+			Sfx.play_at("diver_strike", world, args[0], 4.0, _rng.randf_range(0.85, 1.0))
+		"banish":
+			_banish()
+
+
+func _net_puppet(delta: float) -> void:
+	if _net_has:
+		var before := global_position
+		if before.distance_to(_net_pos) > 6.0:
+			global_position = _net_pos
+		else:
+			global_position = before.lerp(_net_pos, clampf(delta * 10.0, 0.0, 1.0))
+		_yaw = lerp_angle(_yaw, _net_yaw, clampf(delta * 10.0, 0.0, 1.0))
+	_vel = _vel.lerp((global_position - _prev_pos) / maxf(delta, 0.0001), clampf(delta * 8.0, 0.0, 1.0))
+	_prev_pos = global_position
+	_twitch = maxf(_twitch, 0.0)
+	if visible:
+		_animate(delta)

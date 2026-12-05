@@ -63,6 +63,22 @@ var _was_head_under := false
 var _blood: CPUParticles3D
 var _blood_burst: CPUParticles3D
 
+# --- co-op ---
+var display_name := ""
+var net_on_floor := false        # remote divers: on the floor (walk animation)
+var net_in_bell := false         # remote divers: their own machine says they're inside the bell
+var net_aim := Transform3D()     # remote divers: where they aimed their last action
+var _net_pos := Vector3.ZERO
+var _net_vel := Vector3.ZERO
+var _net_yaw := 0.0
+var _net_pitch := 0.0
+var _net_age := 0.0
+var _net_has := false
+var _net_reach := false
+var _inv_dirty := false
+var _ps_t := 0.0
+var _name_tag: Label3D
+
 
 func build() -> void:
 	name = "Player"
@@ -91,11 +107,26 @@ func build() -> void:
 	camera.near = 0.05
 	camera.far = 700.0
 	head.add_child(camera)
-	camera.current = true
+	camera.current = is_local
 
 	rig = DiverRig.new()
 	add_child(rig)
 	rig.setup(self)
+	if not is_local:
+		# Another diver: we only place it where its owner says it is.
+		collision_mask = 0
+		rig.make_third_person()
+		_name_tag = Label3D.new()
+		_name_tag.text = display_name
+		_name_tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		_name_tag.fixed_size = true
+		_name_tag.pixel_size = 0.0011
+		_name_tag.font_size = 30
+		_name_tag.outline_size = 8
+		_name_tag.modulate = Color(0.85, 0.95, 1.0, 0.85)
+		_name_tag.position = Vector3(0, 2.05, 0)
+		_name_tag.no_depth_test = false
+		add_child(_name_tag)
 
 	stash = Node3D.new()
 	stash.name = "Stash"
@@ -264,6 +295,14 @@ func _unhandled_input(event: InputEvent) -> void:
 func _physics_process(delta: float) -> void:
 	if world == null:
 		return
+	if not is_local:
+		_puppet_physics(delta)
+		return
+	if Net.is_online():
+		_ps_t -= delta
+		if _ps_t <= 0.0:
+			_ps_t = 1.0 / Net.SNAPSHOT_HZ
+			_send_state()
 	if dead:
 		velocity = Vector3.ZERO
 		return
@@ -353,10 +392,10 @@ func _update_water_flags() -> void:
 				cave_pocket = int(wl[1])
 	if cave_pocket != -1 and was_pocket == -1:
 		Sfx.play("gasp", self, -4.0, randf_range(0.95, 1.05))
-	var in_bell := bell.is_point_inside(head_pos) or bell.is_point_inside(global_position + Vector3(0, 0.5, 0))
-	in_air_pocket = cave_pocket != -1 or in_bell
+	var inside_bell := bell.is_point_inside(head_pos) or bell.is_point_inside(global_position + Vector3(0, 0.5, 0))
+	in_air_pocket = cave_pocket != -1 or inside_bell
 	head_under = head_pos.y < water_y and not in_air_pocket
-	var body_in_water := global_position.y + 0.9 < water_y and not in_bell
+	var body_in_water := global_position.y + 0.9 < water_y and not inside_bell
 	if not Dev.noclip:
 		mode = Mode.SWIM if body_in_water else Mode.FOOT
 	# Floating motion while swimming/flying: no floor snapping, every surface is a wall.
@@ -515,6 +554,10 @@ func _update_vitals(delta: float) -> void:
 
 
 func damage(amount: float, cause: String) -> void:
+	if not is_local:
+		if Net.is_host() and not dead:
+			world.coop.send_hit(peer_id, amount, cause, Vector3.INF)
+		return
 	if dead or Dev.god_mode:
 		return
 	health -= amount
@@ -577,9 +620,16 @@ func _try_interact() -> void:
 		return
 	rig.reach()
 	if _look_target is Item:
-		pick_up(_look_target as Item)
+		if Net.is_host():
+			pick_up(_look_target as Item)
+		else:
+			world.coop.request("pick", [(_look_target as Item).uid])
 	elif _look_target is Interactable:
-		(_look_target as Interactable).interact(self)
+		var ia := _look_target as Interactable
+		if Net.is_host() or ia.local_only:
+			ia.interact(self)
+		else:
+			world.coop.request("ia", [ia.net_key()])
 
 
 # ------------------------------------------------------------------ inventory
@@ -609,7 +659,7 @@ func equip(g: Gear) -> void:
 			msg += " Press F to switch it on."
 	if old != null:
 		msg += " (Your old %s is in your hands.)" % old.display_name
-	GameState.toast(msg, 3.5)
+	_tell(msg, 3.5)
 
 
 func _apply_gear(old: Gear = null) -> void:
@@ -628,7 +678,7 @@ func _apply_gear(old: Gear = null) -> void:
 		headlamp.spot_range = float(hl.lamp[0])
 		headlamp.spot_angle = float(hl.lamp[1])
 		headlamp.light_energy = float(hl.lamp[2])
-		headlamp.shadow_enabled = bool(hl.lamp[4])
+		headlamp.shadow_enabled = bool(hl.lamp[4]) and is_local
 		_lamp_spill.light_energy = headlamp.light_energy * 0.07
 	headlamp.visible = lamp_on
 	var _unused := old
@@ -728,11 +778,11 @@ func _free_slot() -> int:
 
 func pick_up(it: Item) -> bool:
 	if _holding_two_handed():
-		GameState.toast("Hands full — drop the %s first (G)." % held_item().display_name, 2.5)
+		_tell("Hands full — drop the %s first (G)." % held_item().display_name, 2.5)
 		return false
 	var idx := _free_slot()
 	if idx == -1:
-		GameState.toast("Inventory full (4 slots).", 2.0)
+		_tell("Inventory full (4 slots).", 2.0)
 		return false
 	slots[idx] = it
 	selected = idx
@@ -758,6 +808,8 @@ func select_slot(i: int) -> void:
 		return
 	selected = i
 	_refresh_held()
+	if not Net.is_host() and is_local:
+		world.coop.request("sel", [i])
 
 
 func _refresh_held() -> void:
@@ -768,6 +820,7 @@ func _refresh_held() -> void:
 				it.show_in_hand(rig.hold_point(it.two_handed))
 			else:
 				it.hide_from_hand()
+	_inv_dirty = true
 	inventory_changed.emit()
 
 
@@ -788,6 +841,7 @@ func clear_inventory() -> int:
 				lost += it.value
 			it.queue_free()
 			slots[i] = null
+	_inv_dirty = true
 	inventory_changed.emit()
 	return lost
 
@@ -796,16 +850,6 @@ func drop_selected() -> void:
 	var it := held_item()
 	if it == null:
 		return
-	# Dropping inside the bell stows the item on its racks.
-	if world.bell.is_point_inside(global_position + Vector3(0, 0.9, 0)):
-		slots[selected] = null
-		if world.bell.try_stow(it):
-			GameState.toast("Stowed %s in the bell  (%d/%d)" % [it.display_name, world.bell.used_volume, Balance.BELL_CAPACITY], 2.0)
-			_refresh_held()
-			return
-		slots[selected] = it
-		return
-	slots[selected] = null
 	var fwd := -camera.global_transform.basis.z
 	var from := camera.global_position
 	var target := from + fwd * 0.9 + Vector3(0, -0.25, 0)
@@ -815,17 +859,57 @@ func drop_selected() -> void:
 		var hp: Vector3 = hit["position"]
 		target = hp - fwd * 0.35
 	var xf := Transform3D(Basis.from_euler(Vector3(0.0, rotation.y, 0.0)), target)
-	it.on_dropped(world.get_drop_parent(target), xf, velocity * 0.5 + fwd * 0.8)
+	var vel := velocity * 0.5 + fwd * 0.8
+	if Net.is_host():
+		drop_item(it, xf, vel)
+	else:
+		world.coop.request("drop", [it.uid, xf, vel])
+
+
+## Let go of `it` (host side). Inside the bell it goes onto the racks instead.
+func drop_item(it: Item, xf: Transform3D, vel: Vector3) -> void:
+	var idx := slots.find(it)
+	if idx == -1:
+		return
+	if in_bell():
+		slots[idx] = null
+		if world.bell.try_stow(it, self):
+			_tell("Stowed %s in the bell  (%d/%d)" % [it.display_name, world.bell.used_volume, Balance.BELL_CAPACITY], 2.0)
+			_refresh_held()
+			return
+		slots[idx] = it
+		return
+	slots[idx] = null
+	it.on_dropped(world.get_drop_parent(xf.origin), xf, vel)
 	_refresh_held()
 	Sfx.play("drop", self, -10.0, randf_range(0.9, 1.1))
 	if head_under:
-		world.noise_event(target, Balance.NOISE_DROP)
+		world.noise_event(xf.origin, Balance.NOISE_DROP)
+
+
+## A message for this diver only (the toast shows on its owner's screen).
+func _tell(text: String, dur: float = 3.0) -> void:
+	if is_local:
+		GameState.toast(text, dur)
+	else:
+		world.coop.toast_to(peer_id, text, dur)
 
 
 func _use_selected() -> void:
 	var it := held_item()
-	if it != null and it.has_method("use_item"):
+	if it == null or not it.has_method("use_item"):
+		return
+	if Net.is_host():
 		it.call("use_item", self)
+	else:
+		world.coop.request("use", [it.uid, camera.global_transform])
+
+
+## Where this diver is looking from/at (for remote divers: what they sent with their action).
+func aim_xform() -> Transform3D:
+	if is_local or net_aim == Transform3D():
+		return camera.global_transform
+	return net_aim
 
 
 ## Right-click: a short-range sonar pulse that shows the name and value of scrap right next to you
@@ -877,6 +961,10 @@ func _set_wave_fade(v: float, mat: ShaderMaterial) -> void:
 
 ## Hit by a monster: damage + shake + knockback + blood.
 func take_hit(amount: float, cause: String, from: Vector3) -> void:
+	if not is_local:
+		if Net.is_host() and not dead:
+			world.coop.send_hit(peer_id, amount, cause, from)
+		return
 	_trauma = minf(_trauma + 0.9, 1.0)
 	var away := global_position - from
 	away.y *= 0.3
@@ -952,7 +1040,7 @@ func _process(delta: float) -> void:
 	if dead:
 		y_off = -0.6
 		roll = 0.35
-	elif mode == Mode.FOOT and is_on_floor() and hv > 0.5:
+	elif mode == Mode.FOOT and on_floor() and hv > 0.5:
 		_bob_t += delta * hv * 1.9
 		y_off = -absf(sin(_bob_t)) * 0.05
 		_step_acc += delta * hv
@@ -977,6 +1065,9 @@ func _process(delta: float) -> void:
 	pitch_off += randf_range(-1, 1) * sh * 0.05
 	head.position = Vector3(0, 1.55 + y_off, 0) + shake
 	camera.rotation = Vector3(pitch_off, 0.0, roll)
+	if not is_local:
+		_puppet_process(delta)
+		return
 	var fov_target := 75.0
 	if sprinting and hv > 3.0:
 		fov_target = 81.0
@@ -995,3 +1086,144 @@ func _process(delta: float) -> void:
 func get_inspect_text() -> String:
 	return "Player (peer %d)\nmode %s   O2 %.0f/%.0f   HP %.0f\nweight %.1f lb   speed x%.2f   air pocket %s" % [
 		peer_id, Mode.keys()[mode], oxygen, max_oxygen, health, total_weight(), speed_factor(), in_air_pocket]
+
+
+# ------------------------------------------------------------------ co-op
+
+## Inside the diving bell? (For other divers we trust their own machine, which knows exactly.)
+func in_bell() -> bool:
+	if is_local:
+		return world.bell.is_point_inside(global_position + Vector3(0, 0.9, 0))
+	return net_in_bell or world.bell.is_point_inside(global_position + Vector3(0, 0.9, 0))
+
+
+func on_floor() -> bool:
+	return is_on_floor() if is_local else net_on_floor
+
+
+## Our own diver, 20 times a second, to everyone (the host relays it).
+func _send_state() -> void:
+	var flags := 0
+	if head_under: flags |= 1
+	if sprinting: flags |= 2
+	if holding_breath: flags |= 4
+	if lamp_on: flags |= 8
+	if in_air_pocket: flags |= 16
+	if dead: flags |= 32
+	if rig.want_watch: flags |= 64
+	if rig.is_reaching(): flags |= 128
+	if is_on_floor(): flags |= 256
+	if world.bell.is_point_inside(global_position + Vector3(0, 0.9, 0)): flags |= 512
+	Net.send_u("ps", [global_position, rotation.y, head.rotation.x, velocity, int(mode), flags, selected,
+		health, cave_pocket, oxygen])
+
+
+## Someone else's diver: a snapshot arrived.
+func apply_state(a: Array) -> void:
+	_net_pos = a[0]
+	_net_yaw = float(a[1])
+	_net_pitch = float(a[2])
+	_net_vel = a[3]
+	mode = int(a[4]) as Mode
+	var flags := int(a[5])
+	head_under = flags & 1 != 0
+	sprinting = flags & 2 != 0
+	holding_breath = flags & 4 != 0
+	var want_lamp := flags & 8 != 0 and gear["headlamp"] != null
+	if want_lamp != lamp_on:
+		lamp_on = want_lamp
+		headlamp.visible = lamp_on
+	in_air_pocket = flags & 16 != 0
+	dead = flags & 32 != 0
+	visible = not dead
+	rig.want_watch = flags & 64 != 0
+	var reach := flags & 128 != 0
+	if reach and not _net_reach:
+		rig.reach()
+	_net_reach = reach
+	net_on_floor = flags & 256 != 0
+	net_in_bell = flags & 512 != 0
+	var sel := int(a[6])
+	if sel != selected and sel >= 0 and sel < slots.size():
+		selected = sel
+		_refresh_held()
+	health = float(a[7])
+	cave_pocket = int(a[8])
+	oxygen = float(a[9])
+	_net_age = 0.0
+	if not _net_has:
+		_net_has = true
+		global_position = _net_pos
+		rotation.y = _net_yaw
+
+
+func _puppet_physics(delta: float) -> void:
+	if not _net_has:
+		return
+	_net_age += delta
+	var target := _net_pos + _net_vel * minf(_net_age, 0.25)
+	var k := 1.0 - exp(-14.0 * delta)
+	if global_position.distance_to(target) > 6.0:
+		global_position = target
+	else:
+		global_position = global_position.lerp(target, k)
+	velocity = _net_vel
+	rotation.y = lerp_angle(rotation.y, _net_yaw, k)
+	head.rotation.x = lerpf(head.rotation.x, _net_pitch, k)
+	motion_mode = CharacterBody3D.MOTION_MODE_GROUNDED if mode == Mode.FOOT else CharacterBody3D.MOTION_MODE_FLOATING
+	_update_lamp(delta)
+
+
+func _puppet_process(_delta: float) -> void:
+	if _name_tag != null:
+		_name_tag.text = display_name + ("  ((talking))" if Voice.is_speaking(peer_id) else "")
+		# Name tags are for finding each other on deck, not for spotting teammates through rock.
+		_name_tag.visible = not dead and not head_under
+
+
+func set_display_name(n: String) -> void:
+	display_name = n
+	if _name_tag != null:
+		_name_tag.text = n
+
+
+## The host says what this diver carries. Applies to every copy (yours included).
+func apply_inventory(slot_items: Array, gear_items: Dictionary, sel: int) -> void:
+	for i in slots.size():
+		var it: Item = slot_items[i] if i < slot_items.size() else null
+		slots[i] = it
+		if it != null and (it.state != Item.State.HELD or it.get_parent() != stash):
+			it.on_picked_up(stash)
+	var old_lamp: Gear = gear["headlamp"]
+	for kind in gear.keys():
+		var g: Gear = gear_items.get(kind, null)
+		gear[kind] = g
+		if g != null:
+			if g.state != Item.State.HELD or g.get_parent() != stash:
+				g.on_picked_up(stash)
+			g.hide_from_hand()
+	# Your own selection is yours; other divers' comes from the host.
+	if not is_local and sel >= 0 and sel < slots.size():
+		selected = sel
+	_apply_gear()
+	if gear["headlamp"] != old_lamp and gear["headlamp"] == null:
+		lamp_on = false
+	_refresh_held()
+	_inv_dirty = false
+
+
+func inventory_uids() -> Array:
+	var su: Array = []
+	for it in slots:
+		su.append((it as Item).uid if it != null else 0)
+	var gu := {}
+	for kind in gear:
+		gu[kind] = (gear[kind] as Item).uid if gear[kind] != null else 0
+	return [su, gu, selected]
+
+
+## Host: anything in this diver's hands changed since the last broadcast?
+func take_inv_dirty() -> bool:
+	var d := _inv_dirty
+	_inv_dirty = false
+	return d

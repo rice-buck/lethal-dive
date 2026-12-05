@@ -1,4 +1,4 @@
-# Lethal Dive — prototype (Phases 0–7)
+# Lethal Dive — prototype (Phases 0–8)
 
 Lethal Company, but underwater. Dive from your boat in a diving bell, scavenge scrap off the seafloor,
 cram it into the bell, get back before the bell's air runs out, and sell at the shore to hit quota.
@@ -19,6 +19,43 @@ no asset files to manage.
 If anything goes wrong, open the **Output** / **Debugger** panel at the bottom of the Godot editor
 and copy the red error lines into the chat. That's all I need to fix it.
 
+## Co-op (Phase 8)
+
+Up to **4 divers**. Mac and Windows play together. Everyone needs the **same version** of the game
+(the same commit from GitHub); a mismatched copy is refused with a message saying so.
+
+**Host:** main menu → **Co-op** → type your name → **Host a game**. You're on the boat right away;
+friends join while the bell is on deck (they can't drop in mid-dive). The pause menu shows the
+address to give them.
+
+**Join:** main menu → **Co-op** → type the host's address → **Join**.
+
+- **Same Wi-Fi / LAN:** use the address in the host's pause menu (e.g. `192.168.1.20`).
+- **Over the internet without Steam:** the host forwards **UDP port 24070** on their router to their
+  computer and gives you their public IP. (Or both install a free LAN-over-internet tool such as
+  Tailscale and use its address.)
+- **Steam:** needs the GodotSteam add-on (see below). Host → **Host a game on Steam**, then pause →
+  **Invite Steam friends**, or friends use **Join Game** on your Steam profile. No ports to open.
+
+**Voice chat:** proximity voice is on by default (open mic: it only sends while you're talking).
+Switch to push-to-talk (hold **T**) or mute your mic in the Co-op menu. Voices come from each diver,
+get quieter with distance, and are *not* muffled underwater yet. Dead divers can talk to each other;
+the living can't hear them. On a Mac the first time you host or join, macOS asks to let Godot use the
+microphone: say yes.
+
+**Rules:** one shared wallet and quota (it scales with crew size: +45% per extra diver, and there's
++30% scrap per extra diver; from 3 divers there's an extra olm and an extra haunted diver). Whoever is
+inside the bell when it surfaces lives. Die on a dive and you drop what you carried (a crewmate can
+still bring it back) and watch a living crewmate (left click = next one) until the bell comes home.
+If the whole crew dies, the bell's loot is lost.
+
+### Steam setup (optional)
+1. In the Godot editor: **AssetLib** tab (top middle) → search **GodotSteam GDExtension 4.4+** →
+   **Download** → **Install** (it goes into `addons/godotsteam`). Restart the editor once.
+2. Have the Steam app running and logged in. Each player needs their own Steam account.
+3. Until Lethal Dive has its own Steam page it uses Valve's free test app (id 480), so Steam shows
+   you as playing "Spacewar". That's normal.
+
 ## Controls
 
 | Action | Key |
@@ -36,6 +73,8 @@ and copy the red error lines into the chat. That's all I need to fix it.
 | **Hold your breath** (no bubbles, no noise; drains stamina) | **Hold Q** |
 | Put on gear / fire spear gun / load spears / light flare / lay guideline | Left click |
 | Inventory slots | 1–4 / mouse wheel |
+| Push to talk (co-op, if switched on) | Hold T |
+| Spectating (dead in co-op): next diver | Left click |
 | Pause | Esc |
 | **Dev panel** | **` (backtick)** or F1 |
 | God mode / noclip | F2 / F3 (Mac: may need fn) |
