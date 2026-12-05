@@ -165,6 +165,9 @@ func join_lobby(lobby: int) -> void:
 		GameState.toast("Leave your current game first (pause menu), then accept the invite again.", 5.0)
 		return
 	Net.leave()
+	var m := (Engine.get_main_loop() as SceneTree).root.get_node_or_null("Main")
+	if m != null and m.get("menus") != null:
+		m.menus.show_connecting("Joining your friend's crew on Steam...")
 	steam.call("joinLobby", lobby)
 
 

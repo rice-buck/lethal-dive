@@ -21,6 +21,10 @@ func _ready() -> void:
 	Net.joined_game.connect(_on_joined)
 	Net.connection_failed.connect(_on_net_failed)
 	Net.session_ended.connect(_on_session_ended)
+	# With the Steam add-on, talk to Steam from the start: that's how an invite or a friend's
+	# "Join Game" reaches us while we're sitting in the menu.
+	if SteamLink.is_installed():
+		SteamLink.get_or_create()
 	# Synthesize all sound effects once (takes a moment) right after the menu appears.
 	get_tree().create_timer(0.1).timeout.connect(_preload_sfx)
 
