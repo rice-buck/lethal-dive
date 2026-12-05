@@ -113,27 +113,29 @@ func _get_available_packet_count() -> int:
 	return _inbox.size()
 
 
+## Godot asks who sent the next packet (and on which channel) BEFORE it reads it, so these look
+## at the front of the queue; _get_packet_script then takes it off.
 func _get_packet_script() -> PackedByteArray:
 	if _inbox.is_empty():
 		return PackedByteArray()
 	var p: Array = _inbox.pop_front()
-	_last = p
 	return p[3]
 
 
-var _last: Array = [1, 0, 0, PackedByteArray()]
+func _front() -> Array:
+	return _inbox[0] if not _inbox.is_empty() else [1, 0, 0, PackedByteArray()]
 
 
 func _get_packet_peer() -> int:
-	return int(_last[0])
+	return int(_front()[0])
 
 
 func _get_packet_channel() -> int:
-	return int(_last[1])
+	return int(_front()[1])
 
 
 func _get_packet_mode() -> MultiplayerPeer.TransferMode:
-	return int(_last[2]) as MultiplayerPeer.TransferMode
+	return int(_front()[2]) as MultiplayerPeer.TransferMode
 
 
 func _put_packet_script(buf: PackedByteArray) -> Error:
