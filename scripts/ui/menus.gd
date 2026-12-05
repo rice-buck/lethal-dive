@@ -41,6 +41,9 @@ var _msg_title: Label
 var _msg_text: Label
 var _pause_info: Label
 var _invite_btn: Button
+var _steam_status: Label
+var _friends_panel: Control
+var _friends_list: VBoxContainer
 
 
 func setup(main_node) -> void:
@@ -132,6 +135,8 @@ func _build_coop() -> void:
 	_button(v, "Host a game (same Wi-Fi / IP)", func() -> void: main.host_game(false))
 	_button(v, "Host a game on Steam", func() -> void: main.host_steam(false))
 	_steam_btn = v.get_child(v.get_child_count() - 1)
+	_button(v, "Join a Steam friend", show_friends)
+	_steam_status = _small(v, "")
 	_spacer(v)
 	var jh := HBoxContainer.new()
 	jh.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -170,6 +175,16 @@ Over the internet without Steam: the host forwards UDP port %d on their router."
 		Net.leave()
 		show_coop())
 
+	_friends_panel = _panel()
+	var fv := _friends_panel.get_child(0)
+	_title(fv, "JOIN A STEAM FRIEND", 36, Color(1.0, 0.82, 0.2))
+	_small(fv, "Friends hosting Lethal Dive on Steam right now (Steam shows them playing \"Spacewar\").")
+	_friends_list = VBoxContainer.new()
+	_friends_list.add_theme_constant_override("separation", 8)
+	fv.add_child(_friends_list)
+	_button(fv, "Refresh", show_friends)
+	_button(fv, "Back", show_coop)
+
 	_msg_panel = _panel()
 	var mv := _msg_panel.get_child(0)
 	_msg_title = _title(mv, "", 36, Color(1.0, 0.82, 0.2))
@@ -192,8 +207,27 @@ func show_coop() -> void:
 	var steam_ok := SteamLink.is_installed()
 	_steam_btn.disabled = not steam_ok
 	_steam_btn.text = "Host a game on Steam" if steam_ok else "Host on Steam (needs the GodotSteam add-on)"
+	_steam_status.text = SteamLink.status_line()
 	_sync_voice_buttons()
 	_coop_panel.visible = true
+
+
+func show_friends() -> void:
+	hide_all()
+	_bg.visible = true
+	for c in _friends_list.get_children():
+		c.queue_free()
+	var link := SteamLink.get_or_create()
+	if link == null or not link.available():
+		_small(_friends_list, SteamLink.status_line())
+	else:
+		var found := link.hosting_friends()
+		if found.is_empty():
+			_small(_friends_list, "Nobody hosting yet. Ask your friend to Host a game on Steam, then press Refresh.")
+		for f in found:
+			var lobby := int(f[1])
+			_button(_friends_list, "Join %s's crew" % str(f[0]), func() -> void: link.join_lobby(lobby))
+	_friends_panel.visible = true
 
 
 func show_connecting(text: String) -> void:
@@ -285,6 +319,7 @@ func hide_all() -> void:
 	_over_panel.visible = false
 	if _coop_panel != null:
 		_coop_panel.visible = false
+		_friends_panel.visible = false
 		_connect_panel.visible = false
 		_msg_panel.visible = false
 

@@ -165,6 +165,35 @@ func invite() -> void:
 
 # ------------------------------------------------------------------ joining
 
+## Steam friends who are in a Lethal Dive (Spacewar 480) lobby right now: [[name, lobby id], ...]
+func hosting_friends() -> Array:
+	var out: Array = []
+	if not _ready_ok:
+		return out
+	var flags := 4    # k_EFriendFlagImmediate: actual friends
+	var n := int(steam.call("getFriendCount", flags))
+	for i in n:
+		var fid := int(steam.call("getFriendByIndex", i, flags))
+		var g: Variant = steam.call("getFriendGamePlayed", fid)
+		if not (g is Dictionary) or (g as Dictionary).is_empty():
+			continue
+		var d := g as Dictionary
+		var app := int(d.get("id", d.get("game_id", 0)))
+		var lobby := int(d.get("lobby", d.get("steam_id_lobby", 0)))
+		if app == APP_ID and lobby != 0:
+			out.append([str(steam.call("getFriendPersonaName", fid)), lobby])
+	return out
+
+
+## One line for the menu: is Steam working on this machine?
+static func status_line() -> String:
+	if not is_installed():
+		return "Steam: add-on not installed (Godot editor → AssetLib → GodotSteam GDExtension 4.4+)"
+	var l := get_or_create()
+	if l == null or not l.available():
+		return "Steam: NOT connected. " + why_unavailable()
+	return "Steam: connected as %s" % l.persona_name()
+
 func _on_join_requested(lobby: int, _friend: int) -> void:
 	join_lobby(lobby)
 
