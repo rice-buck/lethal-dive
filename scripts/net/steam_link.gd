@@ -41,7 +41,9 @@ static func get_or_create() -> SteamLink:
 	_inst = SteamLink.new()
 	_inst.name = "SteamLink"
 	Net.steam = _inst
-	(Engine.get_main_loop() as SceneTree).root.add_child(_inst)
+	# Deferred: we may be called while the main scene is still being set up, and a node added to
+	# the root then is silently dropped (no _process = Steam's replies never get read).
+	(Engine.get_main_loop() as SceneTree).root.add_child.call_deferred(_inst)
 	_inst._init_steam()
 	return _inst
 
@@ -99,6 +101,11 @@ func _connect_sig(sig: String, cb: Callable) -> void:
 
 
 func _process(_d: float) -> void:
+	pump()
+
+
+## Let Steam deliver its replies (lobby made, invite accepted, messages...). Every frame.
+func pump() -> void:
 	if _ready_ok and steam.has_method("run_callbacks"):
 		steam.call("run_callbacks")
 
@@ -116,13 +123,23 @@ func persona_name() -> String:
 func host(done: Callable) -> void:
 	_host_cb = done
 	steam.call("createLobby", LOBBY_TYPE_FRIENDS_ONLY, Net.MAX_PLAYERS)
+	# Never leave the player staring at "Creating a Steam lobby..." forever.
+	(Engine.get_main_loop() as SceneTree).create_timer(15.0).timeout.connect(func() -> void:
+		if _host_cb.is_valid():
+			var cb := _host_cb
+			_host_cb = Callable()
+			cb.call(false, "Steam didn't answer within 15 seconds. Check the Steam app is running and logged in, then try again."))
 
 
 func _on_lobby_created(result: int, new_lobby: int) -> void:
 	if result != 1:
 		if _host_cb.is_valid():
-			_host_cb.call(false, "Steam couldn't create a lobby (error %d)." % result)
+			var cb0 := _host_cb
+			_host_cb = Callable()
+			cb0.call(false, "Steam couldn't create a lobby (error %d)." % result)
 		return
+	if not _host_cb.is_valid():
+		return    # we already gave up waiting
 	lobby_id = new_lobby
 	steam.call("setLobbyJoinable", lobby_id, true)
 	steam.call("setLobbyData", lobby_id, "game", "lethal-dive")
@@ -136,8 +153,9 @@ func _on_lobby_created(result: int, new_lobby: int) -> void:
 	if Net.my_name == "Diver" or Net.my_name == "":
 		Net.set_my_name(persona_name())
 	Net.use_peer(peer, true, "steam")
-	if _host_cb.is_valid():
-		_host_cb.call(true, "")
+	var cb := _host_cb
+	_host_cb = Callable()
+	cb.call(true, "")
 
 
 func invite() -> void:
